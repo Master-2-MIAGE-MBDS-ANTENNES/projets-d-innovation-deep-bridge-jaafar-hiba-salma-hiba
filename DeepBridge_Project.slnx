@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DeepBridge.Core/DeepBridge.Core.csproj" />
+  <Project Path="DeepBridge/DeepBridge.csproj" />
+</Solution>
