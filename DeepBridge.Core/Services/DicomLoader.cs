@@ -62,12 +62,46 @@ namespace DeepBridge.Core.Services
 
             errors.Add($"DEBUG: {dicomList.Count} fichiers DICOM chargés");
 
+            // 1.5. FILTRAGE DES FICHIERS NON-IMAGE (SR, Dose Records, etc.)
+            int nonImageCount = 0;
+            var imageFiles = dicomList.Where(f =>
+            {
+                var modality = f.Dataset.GetSingleValueOrDefault(DicomTag.Modality, "");
+                var sopClass = f.Dataset.GetSingleValueOrDefault(DicomTag.SOPClassUID, "");
+
+                // Exclure les fichiers DICOM non-image
+                bool isNonImage = modality == "SR" ||  // Structured Report
+                                  modality == "PR" ||  // Presentation State
+                                  modality == "KO" ||  // Key Object Selection
+                                  modality == "REG" || // Registration
+                                  sopClass.Contains("1.2.840.10008.5.1.4.1.1.88");  // Structured Report SOP Classes
+
+                if (isNonImage)
+                {
+                    nonImageCount++;
+                    if (nonImageCount <= 2)
+                        errors.Add($"DEBUG: Fichier non-image exclu - Modality: '{modality}'");
+                }
+
+                return !isNonImage;
+            }).ToList();
+
+            if (nonImageCount > 0)
+                errors.Add($"INFO: {nonImageCount} fichier(s) DICOM non-image exclu(s)");
+
+            if (!imageFiles.Any())
+                throw new Exception($"Aucun fichier DICOM image trouvé dans : {folderPath}");
+
             // 2. FILTRAGE OPTIONNEL : Exclure SEULEMENT les scouts/localizers explicites
             var excludedCount = 0;
-            var filteredFiles = dicomList.Where(f =>
+            var filteredFiles = imageFiles.Where(f =>
             {
                 var seriesDesc = f.Dataset.GetSingleValueOrDefault(DicomTag.SeriesDescription, "").ToLower();
-                var imageTypeArray = f.Dataset.GetValues<string>(DicomTag.ImageType) ?? new string[0];
+
+                // Protection : vérifier si le tag ImageType existe avant d'y accéder
+                var imageTypeArray = f.Dataset.Contains(DicomTag.ImageType)
+                    ? f.Dataset.GetValues<string>(DicomTag.ImageType)
+                    : new string[0];
                 var imageType = string.Join("/", imageTypeArray).ToLower();
 
                 // Exclusion STRICTE : seulement si c'est EXPLICITEMENT un scout/localizer

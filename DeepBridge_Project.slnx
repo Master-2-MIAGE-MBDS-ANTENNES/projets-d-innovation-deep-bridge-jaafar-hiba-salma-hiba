@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="DeepBridge.Core/DeepBridge.Core.csproj" />
+  <Project Path="DeepBridge.Core/DeepBridge.Core.csproj" Id="3037899a-fa91-4b95-b83b-ed511106e53c" />
   <Project Path="DeepBridge/DeepBridge.csproj" />
 </Solution>
