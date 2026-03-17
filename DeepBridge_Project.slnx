@@ -1,4 +1,13 @@
 <Solution>
-  <Project Path="DeepBridge.Core/DeepBridge.Core.csproj" Id="3037899a-fa91-4b95-b83b-ed511106e53c" />
-  <Project Path="DeepBridge/DeepBridge.csproj" />
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="DeepBridge.Core/DeepBridge.Core.csproj" Id="3037899a-fa91-4b95-b83b-ed511106e53c">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="DeepBridge.Processing/DeepBridge.Processing.csproj" Id="44da5d6e-0301-4194-b559-0398164da600" />
+  <Project Path="DeepBridge/DeepBridge.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
 </Solution>
