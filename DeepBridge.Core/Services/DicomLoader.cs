@@ -2,9 +2,11 @@
 using FellowOakDicom;
 using FellowOakDicom.Imaging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace DeepBridge.Core.Services
@@ -23,36 +25,37 @@ namespace DeepBridge.Core.Services
             var rawFiles = Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories);
             errors.Add($"DEBUG: {rawFiles.Length} fichiers trouvés dans le dossier");
 
-            var dicomList = new List<DicomFile>();
+            var dicomBag = new ConcurrentBag<DicomFile>();
             int failedCount = 0;
 
-            foreach (var f in rawFiles)
+            Parallel.ForEach(rawFiles, f =>
             {
                 try
                 {
-                    // Tentative standard avec ReadAll (plus permissif pour les headers malformés)
                     var dicomFile = DicomFile.Open(f, FileReadOption.ReadAll);
-                    dicomList.Add(dicomFile);
+                    dicomBag.Add(dicomFile);
                 }
                 catch
                 {
                     try
                     {
-                        // TENTATIVE DE SECOURS : Lecture via Stream pour forcer l'ouverture si le préambule DICM est absent
                         using (var stream = File.OpenRead(f))
                         {
                             var dicomFile = DicomFile.Open(stream);
-                            dicomList.Add(dicomFile);
+                            dicomBag.Add(dicomFile);
                         }
                     }
                     catch (Exception ex)
                     {
-                        failedCount++;
-                        if (failedCount <= 1)
-                            errors.Add($"DEBUG: Fichier ignoré (non-DICOM): {Path.GetFileName(f)} - {ex.Message}");
+                        int count = Interlocked.Increment(ref failedCount);
+                        if (count <= 1)
+                            lock (errors)
+                                errors.Add($"DEBUG: Fichier ignoré (non-DICOM): {Path.GetFileName(f)} - {ex.Message}");
                     }
                 }
-            }
+            });
+
+            var dicomList = dicomBag.ToList();
 
             if (failedCount > 1)
                 errors.Add($"DEBUG: ... et {failedCount - 1} autres fichiers non-DICOM ignorés");

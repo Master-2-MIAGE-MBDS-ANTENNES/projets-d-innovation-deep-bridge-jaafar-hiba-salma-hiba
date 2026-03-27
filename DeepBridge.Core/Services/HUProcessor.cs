@@ -23,7 +23,8 @@ namespace DeepBridge.Core.Services
             int xLen = volume.Width;
 
             var clamped = new float[zLen, yLen, xLen];
-            for (int z = 0; z < zLen; z++)
+            Parallel.For(0, zLen, z =>
+            {
                 for (int y = 0; y < yLen; y++)
                     for (int x = 0; x < xLen; x++)
                     {
@@ -32,17 +33,20 @@ namespace DeepBridge.Core.Services
                         else if (v > HU_MAX) v = HU_MAX;
                         clamped[z, y, x] = v;
                     }
+            });
 
             float[,,] filtered = useMedian3D ? MedianFilter3x3x3(clamped) : Gaussian3x3x3_Separable(clamped);
 
             var mask = new bool[zLen, yLen, xLen];
-            for (int z = 0; z < zLen; z++)
+            Parallel.For(0, zLen, z =>
+            {
                 for (int y = 0; y < yLen; y++)
                     for (int x = 0; x < xLen; x++)
                     {
                         var val = filtered[z, y, x];
                         mask[z, y, x] = (val >= 150f && val <= 350f);
                     }
+            });
 
             FilteredVolume = filtered;
             VesselMask = mask;
@@ -57,12 +61,12 @@ namespace DeepBridge.Core.Services
 
             Parallel.For(0, zLen, z =>
             {
-                var values = new List<float>(27);
+                var buf = new float[27];
                 for (int y = 0; y < yLen; y++)
                 {
                     for (int x = 0; x < xLen; x++)
                     {
-                        values.Clear();
+                        int count = 0;
                         for (int dz = -1; dz <= 1; dz++)
                         {
                             int zz = z + dz;
@@ -75,12 +79,12 @@ namespace DeepBridge.Core.Services
                                 {
                                     int xx = x + dx;
                                     if (xx < 0 || xx >= xLen) continue;
-                                    values.Add(src[zz, yy, xx]);
+                                    buf[count++] = src[zz, yy, xx];
                                 }
                             }
                         }
-                        values.Sort();
-                        dst[z, y, x] = values[values.Count / 2];
+                        Array.Sort(buf, 0, count);
+                        dst[z, y, x] = buf[count / 2];
                     }
                 }
             });
