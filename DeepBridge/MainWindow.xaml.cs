@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Collections.Generic;
 using DeepBridge.Core.Services;
@@ -19,6 +21,7 @@ namespace DeepBridge
         private VolumeRenderer _renderer = new VolumeRenderer();
         private DicomVolume? _currentVolume;
         private List<string> _currentErrors = new List<string>();
+        private ModelVisual3D? _sliceVisual;
 
         public MainWindow()
         {
@@ -55,9 +58,9 @@ namespace DeepBridge
                     LoadProgress.IsIndeterminate = false;
 
                     // Filtrer les messages : séparer DEBUG/INFO des vraies erreurs
-                    var debugMessages = errors.Where(e => e.StartsWith("DEBUG:")).ToList();
-                    var infoMessages = errors.Where(e => e.StartsWith("INFO:")).ToList();
-                    var realErrors = errors.Where(e => !e.StartsWith("DEBUG:") && !e.StartsWith("INFO:")).ToList();
+                    var debugMessages = errors.Where(err => err.StartsWith("DEBUG:")).ToList();
+                    var infoMessages = errors.Where(err => err.StartsWith("INFO:")).ToList();
+                    var realErrors = errors.Where(err => !err.StartsWith("DEBUG:") && !err.StartsWith("INFO:")).ToList();
 
                     // Affichage du statut (OK ou Problème)
                     string statusIcon = realErrors.Count == 0 ? "✅" : "⚠️";
@@ -69,12 +72,20 @@ namespace DeepBridge
                                      $"Erreurs QA : {realErrors.Count}\n" +
                                      $"Messages info : {infoMessages.Count + debugMessages.Count}\n" +
                                      $"Statut : {(realErrors.Count == 0 ? "✅ Données valides" : "⚠️ Problèmes détectés")}";
+                    
+                    // DEBUG : Afficher tous les messages dans le rapport
+                    //TxtReport.Text += "\n\nMessages DEBUG/INFO :\n" + string.Join("\n", debugMessages.Concat(infoMessages));
+
+                    
 
                     // Afficher le bouton des erreurs seulement s'il y a des infos ou erreurs
                     if (errors.Count > 0)
                     {
                         BtnShowErrors.Visibility = Visibility.Visible;
                     }
+
+                    // Mettre à jour le slider de slicing selon les dimensions du volume
+                    UpdateSliceSliderMaximum();
 
                     // VISUALISATION 3D
                     await RenderVolume3D(volume);
@@ -111,6 +122,12 @@ namespace DeepBridge
                     pointsVisual.Points = new Point3DCollection(points);
 
                     VolumeModel.Children.Add(pointsVisual);
+
+                    // Ré-ajouter la coupe si visible
+                    if (_sliceVisual != null && ChkShowSlice.IsChecked == true)
+                    {
+                        VolumeModel.Children.Add(_sliceVisual);
+                    }
 
                     // Zoom automatique
                     Viewport3D.ZoomExtents();
@@ -153,6 +170,313 @@ namespace DeepBridge
                 ThresholdValue.Text = $"Seuil: {(int)e.NewValue} HU";
                 await RenderVolume3D(_currentVolume);
             }
+        }
+
+        private void OnVesselMinChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (VesselMinValue != null)
+            {
+                VesselMinValue.Text = $"Seuil min vaisseaux: {(int)e.NewValue} HU";
+            }
+        }
+
+        private void OnVesselMaxChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (VesselMaxValue != null)
+            {
+                VesselMaxValue.Text = $"Seuil max vaisseaux: {(int)e.NewValue} HU";
+            }
+        }
+
+        private async void OnShowVesselMaskClick(object sender, RoutedEventArgs e)
+        {
+            if (_currentVolume == null)
+            {
+                MessageBox.Show("Veuillez d'abord charger un volume DICOM.", "Information", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                LoadProgress.IsIndeterminate = true;
+
+                bool useMedian = ChkUseMedian.IsChecked == true;
+                float minHU = (float)VesselMinSlider.Value;
+                float maxHU = (float)VesselMaxSlider.Value;
+
+                var processor = await Task.Run(() => new HUProcessor(_currentVolume, useMedian, minHU, maxHU));
+
+                var mask = processor.VesselMask;
+                int zLen = mask.GetLength(0);
+                int yLen = mask.GetLength(1);
+                int xLen = mask.GetLength(2);
+
+                long vesselCount = 0;
+                for (int z = 0; z < zLen; z++)
+                    for (int y = 0; y < yLen; y++)
+                        for (int x = 0; x < xLen; x++)
+                            if (mask[z, y, x])
+                                vesselCount++;
+
+                LoadProgress.IsIndeterminate = false;
+
+                MessageBox.Show(
+                    $"🩸 Résultat du masque vasculaire\n\n" +
+                    $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" +
+                    $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" +
+                    $"Voxels vaisseaux détectés : {vesselCount:N0}\n" +
+                    $"Volume total : {zLen * yLen * xLen:N0} voxels\n" +
+                    $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +
+                    $"\n\n🔧 Détails du traitement :\n" +
+                    $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
+                    $"• Seuil min HU : {processor.MinHU}\n" +
+                    $"• Seuil max HU : {processor.MaxHU}\n",
+                    "Masque vasculaire",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                LoadProgress.IsIndeterminate = false;
+                MessageBox.Show("Erreur lors du traitement vasculaire : " + ex.Message, "Erreur", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void OnTissuePresetChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (TissuePreset == null || VesselMinSlider == null || VesselMaxSlider == null)
+                return;
+
+            switch (TissuePreset.SelectedIndex)
+            {
+                case 0: // Air
+                    VesselMinSlider.Value = -1000;
+                    VesselMaxSlider.Value = -900;
+                    break;
+                case 1: // Graisse
+                    VesselMinSlider.Value = -150;
+                    VesselMaxSlider.Value = -50;
+                    break;
+                case 2: // Tissu mou
+                    VesselMinSlider.Value = 20;
+                    VesselMaxSlider.Value = 80;
+                    break;
+                case 3: // Sang + contraste
+                    VesselMinSlider.Value = 150;
+                    VesselMaxSlider.Value = 350;
+                    break;
+                case 4: // Os
+                    VesselMinSlider.Value = 400;
+                    VesselMaxSlider.Value = 1000;
+                    break;
+            }
+        }
+
+        private void OnPlaneChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (SlicePlane == null || SlicePlaneInfo == null || SliceSlider == null)
+                return;
+
+            var selectedItem = SlicePlane.SelectedItem as ComboBoxItem;
+            string planeName = selectedItem?.Content?.ToString() ?? "Axial";
+            SlicePlaneInfo.Text = $"Plan actif : {planeName}";
+
+            UpdateSliceSliderMaximum();
+
+            if (ChkShowSlice?.IsChecked == true && _currentVolume != null)
+            {
+                RenderSliceOverlay();
+            }
+        }
+
+        private void UpdateSliceSliderMaximum()
+        {
+            if (_currentVolume == null || SlicePlane == null || SliceSlider == null)
+                return;
+
+            var selectedItem = SlicePlane.SelectedItem as ComboBoxItem;
+            string planeName = selectedItem?.Content?.ToString() ?? "Axial";
+
+            int max = planeName switch
+            {
+                "Axial" => _currentVolume.Depth - 1,
+                "Sagittal" => _currentVolume.Width - 1,
+                "Coronal" => _currentVolume.Height - 1,
+                _ => _currentVolume.Depth - 1
+            };
+
+            SliceSlider.Maximum = Math.Max(0, max);
+
+            if (SliceSlider.Value > SliceSlider.Maximum)
+                SliceSlider.Value = SliceSlider.Maximum / 2;
+        }
+
+        private void OnSliceChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (SliceValue == null)
+                return;
+
+            SliceValue.Text = $"Coupe : {(int)e.NewValue}";
+
+            if (ChkShowSlice?.IsChecked == true && _currentVolume != null)
+            {
+                RenderSliceOverlay();
+            }
+        }
+
+        private void OnOverlayToggled(object sender, RoutedEventArgs e)
+        {
+            if (_currentVolume == null)
+                return;
+
+            if (ChkShowSlice?.IsChecked == true)
+            {
+                RenderSliceOverlay();
+            }
+            else
+            {
+                RemoveSliceOverlay();
+            }
+        }
+
+        private void RenderSliceOverlay()
+        {
+            if (_currentVolume == null)
+                return;
+
+            // Supprimer l'ancienne coupe
+            RemoveSliceOverlay();
+
+            var selectedItem = SlicePlane.SelectedItem as ComboBoxItem;
+            string planeName = selectedItem?.Content?.ToString() ?? "Axial";
+            int sliceIndex = (int)SliceSlider.Value;
+
+            int texWidth, texHeight;
+            double planeWidth, planeHeight;
+            Point3D center;
+            Vector3D normal;
+
+            switch (planeName)
+            {
+                case "Sagittal":
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Width - 1);
+                    texWidth = _currentVolume.Height;
+                    texHeight = _currentVolume.Depth;
+                    planeWidth = _currentVolume.Height * _currentVolume.PixelSpacing;
+                    planeHeight = _currentVolume.Depth * _currentVolume.SliceThickness;
+                    center = new Point3D(
+                        sliceIndex * _currentVolume.PixelSpacing,
+                        planeWidth / 2.0,
+                        planeHeight / 2.0);
+                    normal = new Vector3D(1, 0, 0);
+                    break;
+                case "Coronal":
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Height - 1);
+                    texWidth = _currentVolume.Width;
+                    texHeight = _currentVolume.Depth;
+                    planeWidth = _currentVolume.Width * _currentVolume.PixelSpacing;
+                    planeHeight = _currentVolume.Depth * _currentVolume.SliceThickness;
+                    center = new Point3D(
+                        planeWidth / 2.0,
+                        sliceIndex * _currentVolume.PixelSpacing,
+                        planeHeight / 2.0);
+                    normal = new Vector3D(0, 1, 0);
+                    break;
+                default: // Axial
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Depth - 1);
+                    texWidth = _currentVolume.Width;
+                    texHeight = _currentVolume.Height;
+                    planeWidth = _currentVolume.Width * _currentVolume.PixelSpacing;
+                    planeHeight = _currentVolume.Height * _currentVolume.PixelSpacing;
+                    center = new Point3D(
+                        planeWidth / 2.0,
+                        planeHeight / 2.0,
+                        sliceIndex * _currentVolume.SliceThickness);
+                    normal = new Vector3D(0, 0, 1);
+                    break;
+            }
+
+            // Générer la texture de la coupe
+            var bitmap = GenerateSliceBitmap(planeName, sliceIndex, texWidth, texHeight);
+
+            // Créer le plan 3D texturé
+            var brush = new ImageBrush(bitmap) { Opacity = 0.85 };
+            var material = new DiffuseMaterial(brush) { AmbientColor = Colors.White };
+            var backMaterial = new DiffuseMaterial(brush) { AmbientColor = Colors.White };
+
+            var rect = new RectangleVisual3D
+            {
+                Origin = center,
+                Normal = normal,
+                Width = planeWidth,
+                Length = planeHeight,
+                Material = material,
+                BackMaterial = backMaterial
+            };
+
+            _sliceVisual = new ModelVisual3D();
+            _sliceVisual.Children.Add(rect);
+
+            VolumeModel.Children.Add(_sliceVisual);
+        }
+
+        private WriteableBitmap GenerateSliceBitmap(string plane, int sliceIndex, int width, int height)
+        {
+            var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+            var pixels = new byte[width * height * 4];
+
+            // Fenêtrage pour normaliser les valeurs HU en niveaux de gris
+            float winCenter = 40f;
+            float winWidth = 400f;
+            float winLow = winCenter - winWidth / 2f;
+            float winHigh = winCenter + winWidth / 2f;
+
+            for (int row = 0; row < height; row++)
+            {
+                for (int col = 0; col < width; col++)
+                {
+                    float hu;
+                    switch (plane)
+                    {
+                        case "Sagittal":
+                            // X fixe, Y = col, Z = row
+                            hu = _currentVolume!.VoxelData[row, col, sliceIndex];
+                            break;
+                        case "Coronal":
+                            // Y fixe, X = col, Z = row
+                            hu = _currentVolume!.VoxelData[row, sliceIndex, col];
+                            break;
+                        default: // Axial
+                            // Z fixe, Y = row, X = col
+                            hu = _currentVolume!.VoxelData[sliceIndex, row, col];
+                            break;
+                    }
+
+                    // Normaliser en 0-255
+                    float normalized = (hu - winLow) / (winHigh - winLow);
+                    if (normalized < 0f) normalized = 0f;
+                    else if (normalized > 1f) normalized = 1f;
+                    byte gray = (byte)(normalized * 255f);
+
+                    int offset = (row * width + col) * 4;
+                    pixels[offset] = gray;     // B
+                    pixels[offset + 1] = gray; // G
+                    pixels[offset + 2] = gray; // R
+                    pixels[offset + 3] = 200;  // A (semi-transparent)
+                }
+            }
+
+            bitmap.WritePixels(new Int32Rect(0, 0, width, height), pixels, width * 4, 0);
+            return bitmap;
+        }
+
+        private void RemoveSliceOverlay()
+        {
+            if (_sliceVisual != null && VolumeModel.Children.Contains(_sliceVisual))
+            {
+                VolumeModel.Children.Remove(_sliceVisual);
+            }
+            _sliceVisual = null;
         }
 
         private void OnShowErrorsClick(object sender, RoutedEventArgs e)

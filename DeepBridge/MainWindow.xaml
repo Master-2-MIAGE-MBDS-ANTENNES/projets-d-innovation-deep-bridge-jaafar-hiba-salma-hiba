@@ -14,81 +14,96 @@
         </Grid.ColumnDefinitions>
 
         <!-- Panneau de contrôle gauche -->
-        <StackPanel Grid.Column="0" Margin="10" Background="#F5F5F5">
-            <TextBlock Text="DeepBridge AI" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="10" Background="#F5F5F5">
+                <TextBlock Text="DeepBridge AI" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
 
-            <Button Content="📁 Charger DICOM" Click="OnLoadFolderClick" Height="40" 
-                    Background="#007ACC" Foreground="White" FontWeight="Bold" Margin="0,0,0,10"/>
+                <Button Content="📁 Charger DICOM" Click="OnLoadFolderClick" Height="40" 
+                        Background="#007ACC" Foreground="White" FontWeight="Bold" Margin="0,0,0,10"/>
 
-            <ProgressBar x:Name="LoadProgress" Height="10" Margin="0,0,0,20" IsIndeterminate="False"/>
+                <ProgressBar x:Name="LoadProgress" Height="10" Margin="0,0,0,20" IsIndeterminate="False"/>
 
-            <GroupBox Header="📊 Rapport QA" Margin="0,0,0,10" Padding="10">
-                <StackPanel>
-                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="TxtReport" Text="En attente de chargement..." 
-                                   TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"/>
-                    </ScrollViewer>
+                <GroupBox Header="📊 Rapport QA" Margin="0,0,0,10" Padding="10">
+                    <StackPanel>
+                        <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="TxtReport" Text="En attente de chargement..." 
+                                       TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"/>
+                        </ScrollViewer>
 
-                    <Button x:Name="BtnShowErrors" Content="📋 Voir les détails des erreurs" 
-                            Click="OnShowErrorsClick" Margin="0,10,0,0" 
-                            Background="#FFA500" Foreground="White"
-                            Visibility="Collapsed"/>
-                </StackPanel>
-            </GroupBox>
-
-            <GroupBox Header="🎨 Contrôles de Visualisation" Padding="10">
-                <StackPanel>
-                    <TextBlock Text="Seuil d'affichage (HU):" Margin="0,0,0,5"/>
-                    <Slider x:Name="ThresholdSlider" Minimum="-1000" Maximum="2000" Value="100" 
-                            TickFrequency="100" IsSnapToTickEnabled="True"
-                            ValueChanged="OnThresholdChanged"/>
-                    <TextBlock x:Name="ThresholdValue" Text="Seuil: 100 HU" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Seuils vaisseaux (HU):" Margin="0,10,0,2"/>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Min" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Slider x:Name="VesselMinSlider" Minimum="-500" Maximum="2000" Value="150" Width="140" ValueChanged="OnVesselThresholdChanged"/>
-                        <TextBlock x:Name="VesselMinValue" Text="150" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <Button x:Name="BtnShowErrors" Content="📋 Voir les détails des erreurs" 
+                                Click="OnShowErrorsClick" Margin="0,10,0,0" 
+                                Background="#FFA500" Foreground="White"
+                                Visibility="Collapsed"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <TextBlock Text="Max" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <Slider x:Name="VesselMaxSlider" Minimum="-500" Maximum="2000" Value="350" Width="140" ValueChanged="OnVesselThresholdChanged"/>
-                        <TextBlock x:Name="VesselMaxValue" Text="350" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                    </StackPanel>
+                </GroupBox>
 
-                    <TextBlock Text="Fenêtre vasculaire (HU):" Margin="0,8,0,2"/>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Low" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Slider x:Name="WindowLowSlider" Minimum="-1024" Maximum="1000" Value="-100" Width="140" ValueChanged="OnWindowChanged"/>
-                        <TextBlock x:Name="WindowLowValue" Text="-100" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                <GroupBox Header="🎨 Contrôles de Visualisation" Padding="10">
+                    <StackPanel>
+                        <TextBlock Text="Seuil d'affichage (HU):" Margin="0,0,0,5"/>
+                        <Slider x:Name="ThresholdSlider" Minimum="-1000" Maximum="2000" Value="100" 
+                                TickFrequency="100" IsSnapToTickEnabled="True"
+                                ValueChanged="OnThresholdChanged"/>
+                        <TextBlock x:Name="ThresholdValue" Text="Seuil: 100 HU" HorizontalAlignment="Center"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <TextBlock Text="High" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <Slider x:Name="WindowHighSlider" Minimum="-1024" Maximum="3071" Value="500" Width="140" ValueChanged="OnWindowChanged"/>
-                        <TextBlock x:Name="WindowHighValue" Text="500" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                    </StackPanel>
+                </GroupBox>
 
-                    <TextBlock Text="Overlay couleur:" Margin="0,8,0,2"/>
-                    <StackPanel Orientation="Horizontal">
-                        <ComboBox x:Name="OverlayColorCombo" Width="140" SelectionChanged="OnOverlayColorChanged">
-                            <ComboBoxItem Content="Red" IsSelected="True"/>
-                            <ComboBoxItem Content="Green" />
-                            <ComboBoxItem Content="Blue" />
-                            <ComboBoxItem Content="Cyan" />
+                <GroupBox Header="🩸 Traitement vasculaire" Margin="0,10,0,0" Padding="10">
+                    <StackPanel>
+                        <CheckBox x:Name="ChkUseMedian" Content="Filtre Médian 3D" IsChecked="True" Margin="0,0,0,5"/>
+                        <CheckBox x:Name="ChkUseGaussian" Content="Filtre Gaussien" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="Seuil min vaisseaux (HU):" Margin="0,0,0,5"/>
+                        <Slider x:Name="VesselMinSlider" Minimum="-1024" Maximum="3071" Value="150"
+                                TickFrequency="10" IsSnapToTickEnabled="True"
+                                ValueChanged="OnVesselMinChanged"/>
+                        <TextBlock x:Name="VesselMinValue" Text="Seuil min vaisseaux: 150 HU" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="Seuil max vaisseaux (HU):" Margin="0,0,0,5"/>
+                        <Slider x:Name="VesselMaxSlider" Minimum="-1024" Maximum="3071" Value="350"
+                                TickFrequency="10" IsSnapToTickEnabled="True"
+                                ValueChanged="OnVesselMaxChanged"/>
+                        <TextBlock x:Name="VesselMaxValue" Text="Seuil max vaisseaux: 350 HU" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+
+                        <Button x:Name="BtnShowVesselMask" Content="🔬 Afficher le masque vaisseaux"
+                                Click="OnShowVesselMaskClick" Height="35"
+                                Background="#E74C3C" Foreground="White" FontWeight="Bold"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="🧬 Preset tissus" Margin="0,10,0,0" Padding="10">
+                    <StackPanel>
+                        <ComboBox x:Name="TissuePreset" SelectionChanged="OnTissuePresetChanged">
+                            <ComboBoxItem Content="Air (-1000 HU)"/>
+                            <ComboBoxItem Content="Graisse (-100 HU)"/>
+                            <ComboBoxItem Content="Tissu mou (20-80 HU)"/>
+                            <ComboBoxItem Content="Sang + contraste (150-350 HU)"/>
+                            <ComboBoxItem Content="Os (400-1000 HU)"/>
                         </ComboBox>
-                        <TextBlock Text="Alpha" VerticalAlignment="Center" Margin="6,0,6,0"/>
-                        <Slider x:Name="OverlayAlphaSlider" Minimum="0" Maximum="255" Value="200" Width="80" ValueChanged="OnOverlayAlphaChanged"/>
                     </StackPanel>
+                </GroupBox>
 
-                    <TextBlock Text="Plan de coupe:" Margin="0,8,0,2"/>
-                    <ComboBox x:Name="PlaneCombo" SelectedIndex="0" SelectionChanged="OnPlaneChanged">
-                        <ComboBoxItem Content="Axial" />
-                        <ComboBoxItem Content="Sagittal" />
-                        <ComboBoxItem Content="Coronal" />
-                    </ComboBox>
-                    <Button x:Name="BtnShowVesselMask" Content="Afficher masque vaisseaux" Click="OnShowVesselMaskClick" Margin="0,10,0,0" Background="#28A745" Foreground="White"/>
-                </StackPanel>
-            </GroupBox>
-        </StackPanel>
+                <GroupBox Header="🔪 Slicing" Margin="0,10,0,0" Padding="10">
+                    <StackPanel>
+                        <TextBlock Text="Plan de coupe :" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="SlicePlane" SelectionChanged="OnPlaneChanged">
+                            <ComboBoxItem Content="Axial" IsSelected="True"/>
+                            <ComboBoxItem Content="Sagittal"/>
+                            <ComboBoxItem Content="Coronal"/>
+                        </ComboBox>
+                        <TextBlock x:Name="SlicePlaneInfo" Text="Plan actif : Axial" 
+                                   Margin="0,5,0,10" FontStyle="Italic" Foreground="Gray"/>
+
+                        <Slider x:Name="SliceSlider" Minimum="0" Maximum="100" Value="50"
+                                TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="OnSliceChanged"/>
+                        <TextBlock x:Name="SliceValue" Text="Coupe : 50" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+
+                        <CheckBox x:Name="ChkShowSlice" Content="Afficher la coupe"
+                                  Checked="OnOverlayToggled" Unchecked="OnOverlayToggled"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
 
         <!-- Visualisation 3D -->
         <Grid Grid.Column="1" Background="#1E1E1E">
@@ -102,17 +117,6 @@
                 <ModelVisual3D x:Name="VolumeModel"/>
 
             </helix:HelixViewport3D>
-            <!-- Slice viewer (overlay on top-right) -->
-            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Background="#AA000000" Padding="6" CornerRadius="6">
-                <StackPanel Orientation="Vertical">
-                    <Image x:Name="SliceImage" Width="320" Height="320" Stretch="Uniform" Margin="0,0,0,6" />
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Slice:" Foreground="White" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Slider x:Name="SliceSlider" Minimum="0" Maximum="0" ValueChanged="OnSliceChanged" Width="220"/>
-                    </StackPanel>
-                    <CheckBox x:Name="OverlayCheckbox" Content="Overlay masque" IsChecked="True" Foreground="White" Checked="OnOverlayToggled" Unchecked="OnOverlayToggled"/>
-                </StackPanel>
-            </Border>
 
             <!-- Overlay d'info -->
             <TextBlock x:Name="InfoOverlay" 

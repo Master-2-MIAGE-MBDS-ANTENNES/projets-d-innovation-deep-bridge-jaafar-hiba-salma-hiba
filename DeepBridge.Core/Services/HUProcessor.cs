@@ -10,13 +10,18 @@ namespace DeepBridge.Core.Services
         private const float HU_MIN = -1024f;
         private const float HU_MAX = 3071f;
 
+        public float MinHU { get; private set; }
+        public float MaxHU { get; private set; }
         public float[,,] FilteredVolume { get; private set; }
         public bool[,,] VesselMask { get; private set; }
 
-        public HUProcessor(DicomVolume volume, bool useMedian3D = true)
+        public HUProcessor(DicomVolume volume, bool useMedian3D = true, float minHU = 150f, float maxHU = 350f)
         {
             if (volume == null) throw new ArgumentNullException(nameof(volume));
             if (volume.VoxelData == null) throw new ArgumentNullException(nameof(volume.VoxelData));
+
+            MinHU = minHU;
+            MaxHU = maxHU;
 
             int zLen = volume.Depth;
             int yLen = volume.Height;
@@ -44,7 +49,7 @@ namespace DeepBridge.Core.Services
                     for (int x = 0; x < xLen; x++)
                     {
                         var val = filtered[z, y, x];
-                        mask[z, y, x] = (val >= 150f && val <= 350f);
+                        mask[z, y, x] = (val >= minHU && val <= maxHU);
                     }
             });
 
