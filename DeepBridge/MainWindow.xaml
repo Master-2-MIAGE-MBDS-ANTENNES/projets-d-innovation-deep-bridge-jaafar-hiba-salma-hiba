@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:DeepBridge"
         xmlns:helix="http://helix-toolkit.org/wpf"
         mc:Ignorable="d"
-        Title="DeepBridge AI - Visualisation DICOM 3D" Height="700" Width="1200">
+        Title="DeepBridge AI - Visualisation DICOM 3D" Height="800" Width="1400">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="300"/>
@@ -98,32 +98,120 @@
                                 ValueChanged="OnSliceChanged"/>
                         <TextBlock x:Name="SliceValue" Text="Coupe : 50" HorizontalAlignment="Center" Margin="0,0,0,10"/>
 
-                        <CheckBox x:Name="ChkShowSlice" Content="Afficher la coupe"
+                        <CheckBox x:Name="ChkShowSlice" Content="Afficher la coupe dans la vue 3D"
                                   Checked="OnOverlayToggled" Unchecked="OnOverlayToggled"/>
                     </StackPanel>
                 </GroupBox>
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Visualisation 3D -->
-        <Grid Grid.Column="1" Background="#1E1E1E">
-            <helix:HelixViewport3D x:Name="Viewport3D" 
-                                    Background="#1E1E1E"
-                                    ShowCoordinateSystem="True"
-                                    ShowViewCube="True">
+        <!-- Zone droite : Vue 3D + Panneau Slicing 2D -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-                <helix:DefaultLights/>
+            <!-- Visualisation 3D -->
+            <Grid Grid.Row="0" Background="#1E1E1E">
+                <helix:HelixViewport3D x:Name="Viewport3D" 
+                                        Background="#1E1E1E"
+                                        ShowCoordinateSystem="True"
+                                        ShowViewCube="True">
 
-                <ModelVisual3D x:Name="VolumeModel"/>
+                    <helix:DefaultLights/>
 
-            </helix:HelixViewport3D>
+                    <ModelVisual3D x:Name="VolumeModel"/>
 
-            <!-- Overlay d'info -->
-            <TextBlock x:Name="InfoOverlay" 
-                       Text="Chargez un volume DICOM pour commencer" 
-                       Foreground="White" FontSize="16" 
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Background="#80000000" Padding="20"/>
+                </helix:HelixViewport3D>
+
+                <!-- Overlay d'info -->
+                <TextBlock x:Name="InfoOverlay" 
+                           Text="Chargez un volume DICOM pour commencer" 
+                           Foreground="White" FontSize="16" 
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Background="#80000000" Padding="20"/>
+            </Grid>
+
+            <!-- Panneau Slicing 2D : les 3 coupes côte à côte -->
+            <Border Grid.Row="1" Background="#2D2D2D" BorderBrush="#444" BorderThickness="0,1,0,0">
+                <Grid Height="220" Margin="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Coupe Axiale -->
+                    <Border Grid.Column="0" Margin="3" BorderBrush="#007ACC" BorderThickness="1" CornerRadius="3">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="🔵 Axial (Z)" Foreground="#007ACC" FontWeight="Bold" 
+                                       FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,2"/>
+                            <Border Grid.Row="1" Background="#111">
+                                <Image x:Name="SliceAxialImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            </Border>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2">
+                                <Slider x:Name="SliceAxialSlider" Minimum="0" Maximum="100" Value="50" Width="130"
+                                        TickFrequency="1" IsSnapToTickEnabled="True"
+                                        ValueChanged="OnAxialSliceChanged"/>
+                                <TextBlock x:Name="SliceAxialLabel" Text="50" Foreground="White" FontSize="10" 
+                                           VerticalAlignment="Center" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Coupe Sagittale -->
+                    <Border Grid.Column="1" Margin="3" BorderBrush="#E74C3C" BorderThickness="1" CornerRadius="3">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="🔴 Sagittal (X)" Foreground="#E74C3C" FontWeight="Bold" 
+                                       FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,2"/>
+                            <Border Grid.Row="1" Background="#111">
+                                <Image x:Name="SliceSagittalImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            </Border>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2">
+                                <Slider x:Name="SliceSagittalSlider" Minimum="0" Maximum="100" Value="50" Width="130"
+                                        TickFrequency="1" IsSnapToTickEnabled="True"
+                                        ValueChanged="OnSagittalSliceChanged"/>
+                                <TextBlock x:Name="SliceSagittalLabel" Text="50" Foreground="White" FontSize="10" 
+                                           VerticalAlignment="Center" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Coupe Coronale -->
+                    <Border Grid.Column="2" Margin="3" BorderBrush="#2ECC71" BorderThickness="1" CornerRadius="3">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="🟢 Coronal (Y)" Foreground="#2ECC71" FontWeight="Bold" 
+                                       FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,2"/>
+                            <Border Grid.Row="1" Background="#111">
+                                <Image x:Name="SliceCoronalImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            </Border>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2">
+                                <Slider x:Name="SliceCoronalSlider" Minimum="0" Maximum="100" Value="50" Width="130"
+                                        TickFrequency="1" IsSnapToTickEnabled="True"
+                                        ValueChanged="OnCoronalSliceChanged"/>
+                                <TextBlock x:Name="SliceCoronalLabel" Text="50" Foreground="White" FontSize="10" 
+                                           VerticalAlignment="Center" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>

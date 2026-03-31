@@ -84,8 +84,12 @@ namespace DeepBridge
                         BtnShowErrors.Visibility = Visibility.Visible;
                     }
 
-                    // Mettre à jour le slider de slicing selon les dimensions du volume
+                    // Mettre à jour les sliders de slicing
                     UpdateSliceSliderMaximum();
+                    UpdateAllSlicingSliders();
+
+                    // Rendre les 3 coupes 2D initiales
+                    RenderAllSlices();
 
                     // VISUALISATION 3D
                     await RenderVolume3D(volume);
@@ -272,6 +276,8 @@ namespace DeepBridge
             }
         }
 
+        // ========== SLICING : Panneau gauche (overlay 3D) ==========
+
         private void OnPlaneChanged(object sender, SelectionChangedEventArgs e)
         {
             if (SlicePlane == null || SlicePlaneInfo == null || SliceSlider == null)
@@ -344,7 +350,6 @@ namespace DeepBridge
             if (_currentVolume == null)
                 return;
 
-            // Supprimer l'ancienne coupe
             RemoveSliceOverlay();
 
             var selectedItem = SlicePlane.SelectedItem as ComboBoxItem;
@@ -397,7 +402,7 @@ namespace DeepBridge
             }
 
             // Générer la texture de la coupe
-            var bitmap = GenerateSliceBitmap(planeName, sliceIndex, texWidth, texHeight);
+            var bitmap = GenerateSliceBitmap(planeName, sliceIndex, texWidth, texHeight, 200);
 
             // Créer le plan 3D texturé
             var brush = new ImageBrush(bitmap) { Opacity = 0.85 };
@@ -420,12 +425,106 @@ namespace DeepBridge
             VolumeModel.Children.Add(_sliceVisual);
         }
 
-        private WriteableBitmap GenerateSliceBitmap(string plane, int sliceIndex, int width, int height)
+        private void RemoveSliceOverlay()
+        {
+            if (_sliceVisual != null && VolumeModel.Children.Contains(_sliceVisual))
+            {
+                VolumeModel.Children.Remove(_sliceVisual);
+            }
+            _sliceVisual = null;
+        }
+
+        // ========== SLICING : Panneau 2D en bas (3 coupes) ==========
+
+        private void UpdateAllSlicingSliders()
+        {
+            if (_currentVolume == null)
+                return;
+
+            SliceAxialSlider.Maximum = Math.Max(0, _currentVolume.Depth - 1);
+            SliceAxialSlider.Value = _currentVolume.Depth / 2;
+
+            SliceSagittalSlider.Maximum = Math.Max(0, _currentVolume.Width - 1);
+            SliceSagittalSlider.Value = _currentVolume.Width / 2;
+
+            SliceCoronalSlider.Maximum = Math.Max(0, _currentVolume.Height - 1);
+            SliceCoronalSlider.Value = _currentVolume.Height / 2;
+        }
+
+        private void RenderAllSlices()
+        {
+            if (_currentVolume == null)
+                return;
+
+            RenderSlice2D("Axial", (int)SliceAxialSlider.Value, SliceAxialImage);
+            RenderSlice2D("Sagittal", (int)SliceSagittalSlider.Value, SliceSagittalImage);
+            RenderSlice2D("Coronal", (int)SliceCoronalSlider.Value, SliceCoronalImage);
+        }
+
+        private void RenderSlice2D(string plane, int sliceIndex, Image targetImage)
+        {
+            if (_currentVolume == null)
+                return;
+
+            int texWidth, texHeight;
+
+            switch (plane)
+            {
+                case "Sagittal":
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Width - 1);
+                    texWidth = _currentVolume.Height;
+                    texHeight = _currentVolume.Depth;
+                    break;
+                case "Coronal":
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Height - 1);
+                    texWidth = _currentVolume.Width;
+                    texHeight = _currentVolume.Depth;
+                    break;
+                default: // Axial
+                    sliceIndex = Math.Clamp(sliceIndex, 0, _currentVolume.Depth - 1);
+                    texWidth = _currentVolume.Width;
+                    texHeight = _currentVolume.Height;
+                    break;
+            }
+
+            var bitmap = GenerateSliceBitmap(plane, sliceIndex, texWidth, texHeight, 255);
+            targetImage.Source = bitmap;
+        }
+
+        private void OnAxialSliceChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_currentVolume == null || SliceAxialLabel == null)
+                return;
+
+            SliceAxialLabel.Text = $"{(int)e.NewValue}";
+            RenderSlice2D("Axial", (int)e.NewValue, SliceAxialImage);
+        }
+
+        private void OnSagittalSliceChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_currentVolume == null || SliceSagittalLabel == null)
+                return;
+
+            SliceSagittalLabel.Text = $"{(int)e.NewValue}";
+            RenderSlice2D("Sagittal", (int)e.NewValue, SliceSagittalImage);
+        }
+
+        private void OnCoronalSliceChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_currentVolume == null || SliceCoronalLabel == null)
+                return;
+
+            SliceCoronalLabel.Text = $"{(int)e.NewValue}";
+            RenderSlice2D("Coronal", (int)e.NewValue, SliceCoronalImage);
+        }
+
+        // ========== Génération bitmap partagée ==========
+
+        private WriteableBitmap GenerateSliceBitmap(string plane, int sliceIndex, int width, int height, byte alpha)
         {
             var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
             var pixels = new byte[width * height * 4];
 
-            // Fenêtrage pour normaliser les valeurs HU en niveaux de gris
             float winCenter = 40f;
             float winWidth = 400f;
             float winLow = winCenter - winWidth / 2f;
@@ -439,20 +538,16 @@ namespace DeepBridge
                     switch (plane)
                     {
                         case "Sagittal":
-                            // X fixe, Y = col, Z = row
                             hu = _currentVolume!.VoxelData[row, col, sliceIndex];
                             break;
                         case "Coronal":
-                            // Y fixe, X = col, Z = row
                             hu = _currentVolume!.VoxelData[row, sliceIndex, col];
                             break;
                         default: // Axial
-                            // Z fixe, Y = row, X = col
                             hu = _currentVolume!.VoxelData[sliceIndex, row, col];
                             break;
                     }
 
-                    // Normaliser en 0-255
                     float normalized = (hu - winLow) / (winHigh - winLow);
                     if (normalized < 0f) normalized = 0f;
                     else if (normalized > 1f) normalized = 1f;
@@ -462,7 +557,7 @@ namespace DeepBridge
                     pixels[offset] = gray;     // B
                     pixels[offset + 1] = gray; // G
                     pixels[offset + 2] = gray; // R
-                    pixels[offset + 3] = 200;  // A (semi-transparent)
+                    pixels[offset + 3] = alpha; // A
                 }
             }
 
@@ -470,14 +565,7 @@ namespace DeepBridge
             return bitmap;
         }
 
-        private void RemoveSliceOverlay()
-        {
-            if (_sliceVisual != null && VolumeModel.Children.Contains(_sliceVisual))
-            {
-                VolumeModel.Children.Remove(_sliceVisual);
-            }
-            _sliceVisual = null;
-        }
+        // ========== Erreurs ==========
 
         private void OnShowErrorsClick(object sender, RoutedEventArgs e)
         {
@@ -487,7 +575,6 @@ namespace DeepBridge
                 return;
             }
 
-            // Séparer les messages par type
             var debugMessages = _currentErrors.Where(err => err.StartsWith("DEBUG:")).ToList();
             var infoMessages = _currentErrors.Where(err => err.StartsWith("INFO:")).ToList();
             var qaErrors = _currentErrors.Where(err => !err.StartsWith("DEBUG:") && !err.StartsWith("INFO:")).ToList();
@@ -495,14 +582,12 @@ namespace DeepBridge
             var message = "📊 RAPPORT DÉTAILLÉ\n";
             message += "═══════════════════════════════════\n\n";
 
-            // Messages INFO (informations sur le volume)
             if (infoMessages.Count > 0)
             {
                 message += "ℹ️ INFORMATIONS SUR LE VOLUME :\n";
                 message += string.Join("\n", infoMessages.Select(m => m.Replace("INFO: ", "  • "))) + "\n\n";
             }
 
-            // Messages DEBUG (diagnostic technique)
             if (debugMessages.Count > 0)
             {
                 message += "🔍 DIAGNOSTIC TECHNIQUE :\n";
@@ -513,7 +598,6 @@ namespace DeepBridge
                 message += "\n";
             }
 
-            // Vraies erreurs QA
             if (qaErrors.Count > 0)
             {
                 message += "⚠️ PROBLÈMES DE QUALITÉ DÉTECTÉS :\n";
