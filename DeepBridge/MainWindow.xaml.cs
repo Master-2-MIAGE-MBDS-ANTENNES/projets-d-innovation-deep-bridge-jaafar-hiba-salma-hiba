@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,6 +10,8 @@ using System.Windows.Media.Media3D;
 using System.Collections.Generic;
 using DeepBridge.Core.Services;
 using DeepBridge.Core.Models;
+using DeepBridge.Core.Vesselness;
+using DeepBridge.Processing;
 using HelixToolkit.Wpf;
 
 namespace DeepBridge
@@ -208,9 +210,19 @@ namespace DeepBridge
                 float minHU = (float)VesselMinSlider.Value;
                 float maxHU = (float)VesselMaxSlider.Value;
 
-                var processor = await Task.Run(() => new HUProcessor(_currentVolume, useMedian, minHU, maxHU));
+                // --- FILTRE DE FRANGI ET STENOSE ---
+                var vesselProcessor = new VesselnessProcessor(FrangiParameters.FastDebug());
+                var vesselResult = await Task.Run(() => vesselProcessor.Process(_currentVolume, minHU, maxHU, useMedian));
+                
+                var mask = await Task.Run(() => VesselnessProcessor.Threshold(vesselResult.VesselMap, 0.15f));
 
-                var mask = processor.VesselMask;
+                var plaqueDetector = new PlaqueDetector();
+                var plaqueMask = await Task.Run(() => plaqueDetector.Detect(_currentVolume));
+
+                var stenosisQuantifier = new StenosisQuantifier();
+                var stenosisResults = await Task.Run(() => stenosisQuantifier.Compute(mask, plaqueMask, _currentVolume));
+                // ------------------------
+                
                 int zLen = mask.GetLength(0);
                 int yLen = mask.GetLength(1);
                 int xLen = mask.GetLength(2);
@@ -224,8 +236,12 @@ namespace DeepBridge
 
                 LoadProgress.IsIndeterminate = false;
 
+                string leftResult = stenosisResults.FirstOrDefault(r => r.Side == "Left")?.StenosisPercent.ToString("F0") ?? "0";
+                string rightResult = stenosisResults.FirstOrDefault(r => r.Side == "Right")?.StenosisPercent.ToString("F0") ?? "0";
+
                 MessageBox.Show(
                     $"🩸 Résultat du masque vasculaire\n\n" +
+                    $"Left carotid: {leftResult}% stenosis / Right: {rightResult}%\n\n" +
                     $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" +
                     $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" +
                     $"Voxels vaisseaux détectés : {vesselCount:N0}\n" +
@@ -233,8 +249,8 @@ namespace DeepBridge
                     $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +
                     $"\n\n🔧 Détails du traitement :\n" +
                     $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
-                    $"• Seuil min HU : {processor.MinHU}\n" +
-                    $"• Seuil max HU : {processor.MaxHU}\n",
+                    $"• Seuil min HU : {minHU}\n" +
+                    $"• Seuil max HU : {maxHU}\n",
                     "Masque vasculaire",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
