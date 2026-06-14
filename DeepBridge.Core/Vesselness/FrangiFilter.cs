@@ -57,7 +57,14 @@ namespace DeepBridge.Core.Vesselness
                         double hyz = H_mat[HessianComputer.YZ][z,y,x];
 
                         // Décomposer en valeurs propres triées par magnitude
-                        var (l1, l2, l3) = EigenSolver3x3.Solve(hxx, hyy, hzz, hxy, hxz, hyz);
+                        // FIX: Le solveur retourne les valeurs propres triées par VALEUR, mais l'algorithme de Frangi
+                        // requiert un tri par MAGNITUDE ABSOLUE (|λ1| ≤ |λ2| ≤ |λ3|). Sans ce tri, le score est presque toujours 0.
+                        var (e1, e2, e3) = EigenSolver3x3.Solve(hxx, hyy, hzz, hxy, hxz, hyz);
+                        var eigenValues = new[] { e1, e2, e3 };
+                        Array.Sort(eigenValues, (a, b) => Math.Abs(a).CompareTo(Math.Abs(b)));
+                        double l1 = eigenValues[0];
+                        double l2 = eigenValues[1];
+                        double l3 = eigenValues[2];
 
                         // Calculer le score et garder le maximum
                         float score = ComputeScore(l1, l2, l3, p);

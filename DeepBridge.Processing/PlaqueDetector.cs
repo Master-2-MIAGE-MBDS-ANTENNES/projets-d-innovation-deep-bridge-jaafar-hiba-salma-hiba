@@ -6,9 +6,21 @@ namespace DeepBridge.Processing
 {
     public class PlaqueDetector
     {
+        private readonly PlaqueDetectionOptions _options;
+
+        public PlaqueDetector()
+        {
+            _options = new PlaqueDetectionOptions();
+        }
+
+        public PlaqueDetector(PlaqueDetectionOptions options)
+        {
+            _options = options ?? throw new ArgumentNullException(nameof(options));
+        }
+
         /// <summary>
         /// Détecte les plaques calcifiées dans un volume DICOM.
-        /// Applique un seuillage (130-800 HU) puis une fermeture morphologique (3x3x3).
+        /// Applique un seuillage (basé sur PlaqueDetectionOptions) puis une fermeture morphologique (3x3x3).
         /// </summary>
         /// <param name="volume">Volume DICOM d'entrée (avant CLAHE).</param>
         /// <returns>Masque binaire des plaques sous forme de float[,,] (1.0f = plaque).</returns>
@@ -26,7 +38,7 @@ namespace DeepBridge.Processing
                     for (int x = 0; x < W; x++)
                     {
                         float val = volume.VoxelData[z, y, x];
-                        if (val >= 130f && val <= 800f)
+                        if (val >= _options.MinHU && val <= _options.MaxHU)
                         {
                             mask[z, y, x] = 1.0f;
                         }

@@ -5,8 +5,8 @@ namespace DeepBridge.Core.Vesselness
     public class FrangiParameters
     {
         public double Alpha { get; set; } = 0.5;
-        public double Beta { get; set; } = 0.5;
-        public double C { get; set; } = 300.0;
+        public double Beta { get; set; } = 0.4;
+        public double C { get; set; } = 0.1;
         public double SigmaMinMm { get; set; } = 1.0;
         public double SigmaMaxMm { get; set; } = 5.0;
         public double SigmaStepMm { get; set; } = 0.5;
@@ -14,13 +14,13 @@ namespace DeepBridge.Core.Vesselness
 
         public static FrangiParameters ForCarotids() => new FrangiParameters
         {
-            Alpha = 0.5, Beta = 0.5, C = 300.0,
+            Alpha = 0.5, Beta = 0.4, C = 0.1,
             SigmaMinMm = 1.0, SigmaMaxMm = 5.0, SigmaStepMm = 0.5, BrightVessels = true
         };
 
         public static FrangiParameters FastDebug() => new FrangiParameters
         {
-            Alpha = 0.5, Beta = 0.5, C = 300.0,
+            Alpha = 0.5, Beta = 0.4, C = 0.1,
             SigmaMinMm = 1.0, SigmaMaxMm = 3.0, SigmaStepMm = 1.0, BrightVessels = true
         };
 

@@ -113,7 +113,10 @@ namespace DeepBridge.Processing
                 }
 
                 if (currentDiameter > maxDistal) maxDistal = currentDiameter;
-                if (currentDiameter < minStenosis) minStenosis = currentDiameter;
+                
+                // On ignore les diamètres nuls, car ils correspondent souvent 
+                // à la fin de l'artère (base du crâne) plutôt qu'à une vraie occlusion.
+                if (currentDiameter > 0.1f && currentDiameter < minStenosis) minStenosis = currentDiameter;
             }
 
             if (!vesselFound)

@@ -72,7 +72,28 @@ namespace DeepBridge.Processing
 
             // ── Windowing et Filtrage (HUProcessor) ────────────────
             var huProc = new DeepBridge.Core.Services.HUProcessor(enhancedVolume, useMedian, minHU, maxHU);
-            float[,,] normalizedVolume = huProc.ApplyVascularWindowing();
+            //float[,,] normalizedVolume = huProc.ApplyVascularWindowing(); // ANCIEN: Fenêtre HU fixe [-100, 500]
+
+            // FIX: Appliquer un windowing dynamique basé sur les seuils de l'UI (minHU, maxHU)
+            // pour s'adapter aux données réelles, puis normaliser le volume pour Frangi.
+            float[,,] filteredVolume = huProc.FilteredVolume; // Utiliser le volume déjà filtré (médian/gaussien)
+            int D = filteredVolume.GetLength(0);
+            int H = filteredVolume.GetLength(1);
+            int W = filteredVolume.GetLength(2);
+            float[,,] normalizedVolume = new float[D, H, W];
+            float windowRange = maxHU - minHU;
+            if (windowRange <= 0) windowRange = 1; // Éviter la division par zéro
+
+            System.Threading.Tasks.Parallel.For(0, D, z => {
+                for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float v = filteredVolume[z, y, x];
+                    float normalized = (v - minHU) / windowRange;
+                    // Clamp [0, 1]
+                    normalizedVolume[z, y, x] = Math.Max(0f, Math.Min(1f, normalized));
+                }
+            });
 
             double[] spacingMm = { volume.SliceThickness, volume.PixelSpacing, volume.PixelSpacing };
 
@@ -88,9 +109,9 @@ namespace DeepBridge.Processing
             float maxScore  = 0f;
             float meanScore = 0f;
             int   voxelCount = 0;
-            int D = vesselness.GetLength(0);
-            int H = vesselness.GetLength(1);
-            int W = vesselness.GetLength(2);
+            D = vesselness.GetLength(0);
+            H = vesselness.GetLength(1);
+            W = vesselness.GetLength(2);
 
             for (int z = 0; z < D; z++)
             for (int y = 0; y < H; y++)
@@ -176,4 +197,3 @@ namespace DeepBridge.Processing
         public bool   IsValid            { get; set; }
     }
 }
-
