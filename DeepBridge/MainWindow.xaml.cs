@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,6 +10,8 @@ using System.Windows.Media.Media3D;
 using System.Collections.Generic;
 using DeepBridge.Core.Services;
 using DeepBridge.Core.Models;
+using DeepBridge.Core.Vesselness;
+using DeepBridge.Processing;
 using HelixToolkit.Wpf;
 
 namespace DeepBridge
@@ -22,6 +24,7 @@ namespace DeepBridge
         private DicomVolume? _currentVolume;
         private List<string> _currentErrors = new List<string>();
         private ModelVisual3D? _sliceVisual;
+        private bool[,,]? _currentVesselMask;
 
         public MainWindow()
         {
@@ -49,6 +52,7 @@ namespace DeepBridge
                     // Sauvegarder le volume pour les contrôles
                     _currentVolume = volume;
                     _currentErrors = errors;
+                    _currentVesselMask = null; // Réinitialiser le masque
 
                     // --- FIX 2 : Passer les erreurs au service de rapport ---
                     // Le service va maintenant générer le JSON ET le CSV global
@@ -120,12 +124,33 @@ namespace DeepBridge
                     // Créer le nuage de points
                     var pointsVisual = new PointsVisual3D
                     {
-                        Color = Colors.Cyan,
-                        Size = 2.0
+                        Color = Colors.White, // Blanc pour la structure (os, fond)
+                        Size = 1.0            // Plus fin pour ne pas cacher les vaisseaux
                     };
                     pointsVisual.Points = new Point3DCollection(points);
 
                     VolumeModel.Children.Add(pointsVisual);
+
+                    // Si on a un masque vasculaire, on le superpose avec une vraie surface 3D (Mesh)
+                    if (_currentVesselMask != null)
+                    {
+                        var mesh = GenerateVesselMesh(volume, _currentVesselMask);
+                        
+                        // Créer un matériau rouge brillant (effet sang/plastique)
+                        var materialGroup = new MaterialGroup();
+                        materialGroup.Children.Add(new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(220, 20, 20))));
+                        materialGroup.Children.Add(new SpecularMaterial(new SolidColorBrush(Colors.White), 50.0));
+
+                        var vesselVisual = new ModelVisual3D
+                        {
+                            Content = new GeometryModel3D
+                            {
+                                Geometry = mesh,
+                                Material = materialGroup
+                            }
+                        };
+                        VolumeModel.Children.Add(vesselVisual);
+                    }
 
                     // Ré-ajouter la coupe si visible
                     if (_sliceVisual != null && ChkShowSlice.IsChecked == true)
@@ -165,6 +190,194 @@ namespace DeepBridge
             }
 
             return points;
+        }
+
+        private MeshGeometry3D GenerateVesselMesh(DicomVolume volume, bool[,,] mask)
+        {
+            var mesh = new MeshGeometry3D();
+            int samplingRate = 3; // Échantillonnage pour éviter de surcharger WPF (qui ralentit avec trop de triangles)
+
+            double sx = volume.PixelSpacing;
+            double sy = volume.PixelSpacing;
+            double sz = volume.SliceThickness;
+
+            for (int z = 0; z < volume.Depth; z += samplingRate)
+            {
+                for (int y = 0; y < volume.Height; y += samplingRate)
+                {
+                    for (int x = 0; x < volume.Width; x += samplingRate)
+                    {
+                        if (mask[z, y, x])
+                        {
+                            // Ne dessiner que la "peau" (surface) : vérifier si au moins un voisin est vide
+                            bool isSurface = false;
+                            
+                            if (z == 0 || z >= volume.Depth - samplingRate ||
+                                y == 0 || y >= volume.Height - samplingRate ||
+                                x == 0 || x >= volume.Width - samplingRate)
+                            {
+                                isSurface = true;
+                            }
+                            else if (!mask[z - samplingRate, y, x] || !mask[z + samplingRate, y, x] ||
+                                     !mask[z, y - samplingRate, x] || !mask[z, y + samplingRate, x] ||
+                                     !mask[z, y, x - samplingRate] || !mask[z, y, x + samplingRate])
+                            {
+                                isSurface = true;
+                            }
+
+                            if (isSurface)
+                            {
+                                var center = new Point3D(x * sx, y * sy, z * sz);
+                                AddBoxToMesh(mesh, center, samplingRate * sx, samplingRate * sy, samplingRate * sz);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return mesh;
+        }
+
+        // Nouvelle méthode native pour dessiner un cube en 3D
+        private void AddBoxToMesh(MeshGeometry3D mesh, Point3D center, double dx, double dy, double dz)
+        {
+            int i = mesh.Positions.Count;
+            double x = dx / 2.0;
+            double y = dy / 2.0;
+            double z = dz / 2.0;
+
+            Point3D p0 = new Point3D(center.X - x, center.Y - y, center.Z - z);
+            Point3D p1 = new Point3D(center.X + x, center.Y - y, center.Z - z);
+            Point3D p2 = new Point3D(center.X + x, center.Y + y, center.Z - z);
+            Point3D p3 = new Point3D(center.X - x, center.Y + y, center.Z - z);
+            Point3D p4 = new Point3D(center.X - x, center.Y - y, center.Z + z);
+            Point3D p5 = new Point3D(center.X + x, center.Y - y, center.Z + z);
+            Point3D p6 = new Point3D(center.X + x, center.Y + y, center.Z + z);
+            Point3D p7 = new Point3D(center.X - x, center.Y + y, center.Z + z);
+
+            // Front, Back, Top, Bottom, Right, Left
+            mesh.Positions.Add(p4); mesh.Positions.Add(p5); mesh.Positions.Add(p6); mesh.Positions.Add(p7);
+            mesh.Positions.Add(p1); mesh.Positions.Add(p0); mesh.Positions.Add(p3); mesh.Positions.Add(p2);
+            mesh.Positions.Add(p7); mesh.Positions.Add(p6); mesh.Positions.Add(p2); mesh.Positions.Add(p3);
+            mesh.Positions.Add(p0); mesh.Positions.Add(p1); mesh.Positions.Add(p5); mesh.Positions.Add(p4);
+            mesh.Positions.Add(p5); mesh.Positions.Add(p1); mesh.Positions.Add(p2); mesh.Positions.Add(p6);
+            mesh.Positions.Add(p0); mesh.Positions.Add(p4); mesh.Positions.Add(p7); mesh.Positions.Add(p3);
+
+            for (int face = 0; face < 6; face++)
+            {
+                int v0 = i + face * 4;
+                mesh.TriangleIndices.Add(v0);
+                mesh.TriangleIndices.Add(v0 + 1);
+                mesh.TriangleIndices.Add(v0 + 2);
+                mesh.TriangleIndices.Add(v0);
+                mesh.TriangleIndices.Add(v0 + 2);
+                mesh.TriangleIndices.Add(v0 + 3);
+            }
+        }
+
+        // ========== POST-TRAITEMENT VASCULAIRE ==========
+        
+        private bool[,,] ApplyNeckROI(bool[,,] mask)
+        {
+            int D = mask.GetLength(0);
+            int H = mask.GetLength(1);
+            int W = mask.GetLength(2);
+
+            bool[,,] roiMask = new bool[D, H, W];
+            
+            // 1. Découpage Z : Éliminer la crosse aortique (bas) et la base du crâne (haut)
+            int zStart = (int)(D * 0.15); // Retire les 15% inférieurs
+            int zEnd = (int)(D * 0.85);   // Retire les 15% supérieurs
+
+            // 2. Découpage XY : Éliminer la peau et les petits vaisseaux périphériques
+            int yStart = (int)(H * 0.20);
+            int yEnd = (int)(H * 0.80);
+            int xStart = (int)(W * 0.20);
+            int xEnd = (int)(W * 0.80);
+
+            Parallel.For(zStart, zEnd, z =>
+            {
+                for (int y = yStart; y < yEnd; y++)
+                {
+                    for (int x = xStart; x < xEnd; x++)
+                    {
+                        roiMask[z, y, x] = mask[z, y, x];
+                    }
+                }
+            });
+
+            return roiMask;
+        }
+
+        private bool[,,] KeepLargestComponents(bool[,,] mask, int numToKeep)
+        {
+            int D = mask.GetLength(0);
+            int H = mask.GetLength(1);
+            int W = mask.GetLength(2);
+
+            bool[,,] visited = new bool[D, H, W];
+            bool[,,] result = new bool[D, H, W];
+
+            var componentSizes = new List<(int Size, List<(int z, int y, int x)> Voxels)>();
+
+            // Parcours BFS (Breadth-First Search) pour trouver les composantes connectées en 3D
+            for (int z = 0; z < D; z++)
+            {
+                for (int y = 0; y < H; y++)
+                {
+                    for (int x = 0; x < W; x++)
+                    {
+                        if (mask[z, y, x] && !visited[z, y, x])
+                        {
+                            var voxels = new List<(int z, int y, int x)>();
+                            var queue = new Queue<(int z, int y, int x)>();
+                            
+                            queue.Enqueue((z, y, x));
+                            visited[z, y, x] = true;
+
+                            int[] dz = { -1, 1, 0, 0, 0, 0 };
+                            int[] dy = { 0, 0, -1, 1, 0, 0 };
+                            int[] dx = { 0, 0, 0, 0, -1, 1 };
+
+                            while (queue.Count > 0)
+                            {
+                                var current = queue.Dequeue();
+                                voxels.Add(current);
+
+                                for (int i = 0; i < 6; i++)
+                                {
+                                    int nz = current.z + dz[i];
+                                    int ny = current.y + dy[i];
+                                    int nx = current.x + dx[i];
+
+                                    if (nz >= 0 && nz < D && ny >= 0 && ny < H && nx >= 0 && nx < W)
+                                    {
+                                        if (mask[nz, ny, nx] && !visited[nz, ny, nx])
+                                        {
+                                            visited[nz, ny, nx] = true;
+                                            queue.Enqueue((nz, ny, nx));
+                                        }
+                                    }
+                                }
+                            }
+                            componentSizes.Add((voxels.Count, voxels));
+                        }
+                    }
+                }
+            }
+
+            // Trier par taille décroissante et ne garder que les N plus grands (les 2 carotides)
+            var largestComponents = componentSizes.OrderByDescending(c => c.Size).Take(numToKeep).ToList();
+
+            foreach (var comp in largestComponents)
+            {
+                foreach (var v in comp.Voxels)
+                {
+                    result[v.z, v.y, v.x] = true;
+                }
+            }
+
+            return result;
         }
 
         private async void OnThresholdChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -208,9 +421,29 @@ namespace DeepBridge
                 float minHU = (float)VesselMinSlider.Value;
                 float maxHU = (float)VesselMaxSlider.Value;
 
-                var processor = await Task.Run(() => new HUProcessor(_currentVolume, useMedian, minHU, maxHU));
+                // --- FILTRE DE FRANGI ET STENOSE ---
+                // Utiliser la configuration complète pour un résultat plus fin et moins bruité
+                var vesselProcessor = new VesselnessProcessor(FrangiParameters.ForCarotids());
+                var vesselResult = await Task.Run(() => vesselProcessor.Process(_currentVolume, minHU, maxHU, useMedian));
+                
+                // 3. Seuillage plus agressif (0.45 au lieu de 0.25) pour ne garder que les vaisseaux forts
+                var rawMask = await Task.Run(() => VesselnessProcessor.Threshold(vesselResult.VesselMap, 0.45f));
 
-                var mask = processor.VesselMask;
+                // 1 & 2. Nettoyage anatomique (ROI) et Connexité (2 plus grosses composantes)
+                var mask = await Task.Run(() => {
+                    var roiMask = ApplyNeckROI(rawMask);
+                    return KeepLargestComponents(roiMask, 2);
+                });
+
+                _currentVesselMask = mask;
+
+                var plaqueDetector = new PlaqueDetector();
+                var plaqueMask = await Task.Run(() => plaqueDetector.Detect(_currentVolume));
+
+                var stenosisQuantifier = new StenosisQuantifier();
+                var stenosisResults = await Task.Run(() => stenosisQuantifier.Compute(mask, plaqueMask, _currentVolume));
+                // ------------------------
+                
                 int zLen = mask.GetLength(0);
                 int yLen = mask.GetLength(1);
                 int xLen = mask.GetLength(2);
@@ -224,8 +457,17 @@ namespace DeepBridge
 
                 LoadProgress.IsIndeterminate = false;
 
+                string leftResult = stenosisResults.FirstOrDefault(r => r.Side == "Left")?.StenosisPercent.ToString("F0") ?? "0";
+                string rightResult = stenosisResults.FirstOrDefault(r => r.Side == "Right")?.StenosisPercent.ToString("F0") ?? "0";
+
+                // Rafraîchir l'UI (2D et 3D) pour afficher les vaisseaux en rouge
+                RenderAllSlices();
+                if (ChkShowSlice?.IsChecked == true) RenderSliceOverlay();
+                _ = RenderVolume3D(_currentVolume);
+
                 MessageBox.Show(
                     $"🩸 Résultat du masque vasculaire\n\n" +
+                    $"Left carotid: {leftResult}% stenosis / Right: {rightResult}%\n\n" +
                     $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" +
                     $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" +
                     $"Voxels vaisseaux détectés : {vesselCount:N0}\n" +
@@ -233,8 +475,8 @@ namespace DeepBridge
                     $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +
                     $"\n\n🔧 Détails du traitement :\n" +
                     $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
-                    $"• Seuil min HU : {processor.MinHU}\n" +
-                    $"• Seuil max HU : {processor.MaxHU}\n",
+                    $"• Seuil min HU : {minHU}\n" +
+                    $"• Seuil max HU : {maxHU}\n",
                     "Masque vasculaire",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -535,16 +777,20 @@ namespace DeepBridge
                 for (int col = 0; col < width; col++)
                 {
                     float hu;
+                    bool isVessel = false;
                     switch (plane)
                     {
                         case "Sagittal":
                             hu = _currentVolume!.VoxelData[row, col, sliceIndex];
+                            if (_currentVesselMask != null) isVessel = _currentVesselMask[row, col, sliceIndex];
                             break;
                         case "Coronal":
                             hu = _currentVolume!.VoxelData[row, sliceIndex, col];
+                            if (_currentVesselMask != null) isVessel = _currentVesselMask[row, sliceIndex, col];
                             break;
                         default: // Axial
                             hu = _currentVolume!.VoxelData[sliceIndex, row, col];
+                            if (_currentVesselMask != null) isVessel = _currentVesselMask[sliceIndex, row, col];
                             break;
                     }
 
@@ -554,10 +800,20 @@ namespace DeepBridge
                     byte gray = (byte)(normalized * 255f);
 
                     int offset = (row * width + col) * 4;
-                    pixels[offset] = gray;     // B
-                    pixels[offset + 1] = gray; // G
-                    pixels[offset + 2] = gray; // R
-                    pixels[offset + 3] = alpha; // A
+                    if (isVessel)
+                    {
+                        pixels[offset] = 0;       // Bleu
+                        pixels[offset + 1] = 0;   // Vert
+                        pixels[offset + 2] = 255; // Rouge
+                        pixels[offset + 3] = alpha; // Opacité
+                    }
+                    else
+                    {
+                        pixels[offset] = gray;     // Bleu
+                        pixels[offset + 1] = gray; // Vert
+                        pixels[offset + 2] = gray; // Rouge
+                        pixels[offset + 3] = alpha; // Opacité
+                    }
                 }
             }
 

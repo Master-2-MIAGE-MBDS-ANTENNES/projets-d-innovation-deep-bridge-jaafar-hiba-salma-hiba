@@ -1,0 +1,60 @@
+﻿  Identification des projets ├á restaurer...
+  Tous les projets sont ├á jour pour la restauration.
+  DeepBridge.Core -> C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Core\bin\Debug\net9.0-windows\DeepBridge.Core.dll
+  DeepBridge.Processing -> C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Processing\bin\Debug\net9.0-windows\DeepBridge.Processing.dll
+  DeepBridge.Tests -> C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Tests\bin\Debug\net9.0-windows\DeepBridge.Tests.dll
+S├®rie de tests pour C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Tests\bin\Debug\net9.0-windows\DeepBridge.Tests.dll (.NETCoreApp,Version=v9.0)
+Version de VSTest 17.13.0 (x64)
+
+D├®marrage de l'ex├®cution de tests, patientez...
+Au total, 1 fichiers de test ont correspondu au mod├¿le sp├®cifi├®.
+  ├ëchou├® Frangi_TubularScoreHigher_Than_BlobScore [106 ms]
+  Message d'erreur┬á:
+   ├ëchec de Assert.IsTrue. Score blob trop eleve : 0,1167. Attend < 0.1. Le terme RB ne penalise pas assez les structures spheriques.
+  Arborescence des appels de proc├®dure┬á:
+     at DeepBridge.Tests.FrangiFilterTests.Frangi_TubularScoreHigher_Than_BlobScore() in C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Tests\FrangiFilterTests.cs:line 128
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+  Messages de sortie standard┬á:
+ [Test4] tubScore=0,8488, blobScore=0,1167
+
+
+  ├ëchou├® VesselnessProcessor_ReturnsValidResult [1 s]
+  Message d'erreur┬á:
+   ├ëchec de Assert.IsTrue. IsValid=false alors que MaxScore=0,0000. Seuil IsValid dans VesselnessProcessor est MaxScore > 0.3.
+  Arborescence des appels de proc├®dure┬á:
+     at DeepBridge.Tests.FrangiFilterTests.VesselnessProcessor_ReturnsValidResult() in C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Tests\FrangiFilterTests.cs:line 179
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+  Messages de sortie standard┬á:
+ [VesselnessProcessor] D├®marrage du filtre de Frangi...
+ [Frangi] 3 ├®chelles : 1mm ÔåÆ 3mm
+   ¤â=1,0mm... OK (0,3s)
+   ¤â=2,0mm... OK (0,5s)
+   ¤â=3,0mm... OK (0,6s)
+ [Frangi] Termin├®.
+ [VesselnessProcessor] Termin├® en 1,4s | Max=0,000 | Voxels>0.5 = 0
+ [Test6] MaxScore=0,0000, HighConfidence=0, IsValid=False
+
+
+  ├ëchou├® Frangi_SyntheticTube_Detected [1 s]
+  Message d'erreur┬á:
+   ├ëchec de Assert.IsTrue. Score max au centre du tube trop faible : 0,0000. Attend > 0.3. Verifier BrightVessels=true et normalisation volume.
+  Arborescence des appels de proc├®dure┬á:
+     at DeepBridge.Tests.FrangiFilterTests.Frangi_SyntheticTube_Detected() in C:\Users\PC\Desktop\DeepBridge\projets-d-innovation-deep-bridge-jaafar-hiba-salma-hiba\DeepBridge.Tests\FrangiFilterTests.cs:line 55
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+  Messages de sortie standard┬á:
+ [Frangi] 3 ├®chelles : 1mm ÔåÆ 3mm
+   ¤â=1,0mm... OK (0,3s)
+   ¤â=2,0mm... OK (0,5s)
+   ¤â=3,0mm... OK (0,6s)
+ [Frangi] Termin├®.
+ [Test2] Score max zone centrale = 0,0000
+
+
+
+├ëchou├®!  - ├®chec┬á:     3, r├®ussite┬á:     4, ignor├®e(s)┬á:     0, total┬á:     7, dur├®e┬á: 3 s - DeepBridge.Tests.dll (net9.0)

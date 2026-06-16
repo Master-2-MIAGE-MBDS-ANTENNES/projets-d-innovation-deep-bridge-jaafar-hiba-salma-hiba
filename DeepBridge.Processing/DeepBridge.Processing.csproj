@@ -1,18 +1,24 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Changement de TFM pour compatibilité avec DeepBridge.Core (.NET Framework 4.7.2) -->
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework>net9.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
-    <LangVersion>8.0</LangVersion>
-    <!-- Forcer la plateforme sur x64 pour correspondre à DeepBridge.Core (AMD64) -->
+    <LangVersion>9.0</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
+    <AssemblyName>DeepBridge.Processing</AssemblyName>
+    <RootNamespace>DeepBridge.Processing</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Référence de projet vers DeepBridge.Core afin d'utiliser DicomVolume et DicomLoader -->
+    <!-- Référence vers DeepBridge.Core pour accès à DicomVolume, DicomLoader, etc. -->
     <ProjectReference Include="..\DeepBridge.Core\DeepBridge.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageReference Include="OpenCvSharp4" Version="4.9.0.20240103" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.9.0.20240103" />
   </ItemGroup>
 
 </Project>
