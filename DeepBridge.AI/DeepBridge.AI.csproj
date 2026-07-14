@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <RootNamespace>DeepBridge.AI</RootNamespace>
+    <AssemblyName>DeepBridge.AI</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CPU-only ONNX Runtime — no GPU required at this stage.             -->
+    <!-- When cloud GPU is ready, also add: Microsoft.ML.OnnxRuntime.Gpu    -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.19.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepBridge.Core\DeepBridge.Core.csproj" />
+  </ItemGroup>
+
+</Project>

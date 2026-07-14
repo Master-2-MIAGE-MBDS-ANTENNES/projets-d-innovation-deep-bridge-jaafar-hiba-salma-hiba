@@ -421,19 +421,35 @@ namespace DeepBridge
                 float minHU = (float)VesselMinSlider.Value;
                 float maxHU = (float)VesselMaxSlider.Value;
 
-                // --- FILTRE DE FRANGI ET STENOSE ---
-                // Utiliser la configuration complète pour un résultat plus fin et moins bruité
-                var vesselProcessor = new VesselnessProcessor(FrangiParameters.ForCarotids());
-                var vesselResult = await Task.Run(() => vesselProcessor.Process(_currentVolume, minHU, maxHU, useMedian));
-                
-                // 3. Seuillage plus agressif (0.45 au lieu de 0.25) pour ne garder que les vaisseaux forts
-                var rawMask = await Task.Run(() => VesselnessProcessor.Threshold(vesselResult.VesselMap, 0.45f));
+                // --- IA vs FRANGI HYBRID PIPELINE ---
+                bool[,,]? mask = null;
+                bool usedAI = false;
 
-                // 1 & 2. Nettoyage anatomique (ROI) et Connexité (2 plus grosses composantes)
-                var mask = await Task.Run(() => {
-                    var roiMask = ApplyNeckROI(rawMask);
-                    return KeepLargestComponents(roiMask, 2);
-                });
+                // 1. Essai de l'inférence IA en premier
+                string modelPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "deepbridge_carotids.onnx");
+                using (var engine = new DeepBridge.AI.InferenceEngine(modelPath))
+                {
+                    if (engine.IsModelLoaded())
+                    {
+                        // Dans un scénario réel, il faut utiliser les données HU brutes.
+                        mask = await Task.Run(() => engine.Predict(_currentVolume.VoxelData));
+                        if (mask != null) usedAI = true;
+                    }
+                }
+
+                // 2. Fallback Frangi si l'IA échoue ou si le modèle est absent
+                if (mask == null)
+                {
+                    var vesselProcessor = new VesselnessProcessor(FrangiParameters.ForCarotids());
+                    var vesselResult = await Task.Run(() => vesselProcessor.Process(_currentVolume, minHU, maxHU, useMedian));
+                    
+                    var rawMask = await Task.Run(() => VesselnessProcessor.Threshold(vesselResult.VesselMap, 0.45f));
+
+                    mask = await Task.Run(() => {
+                        var roiMask = ApplyNeckROI(rawMask);
+                        return KeepLargestComponents(roiMask, 2);
+                    });
+                }
 
                 _currentVesselMask = mask;
 
@@ -442,6 +458,9 @@ namespace DeepBridge
 
                 var stenosisQuantifier = new StenosisQuantifier();
                 var stenosisResults = await Task.Run(() => stenosisQuantifier.Compute(mask, plaqueMask, _currentVolume));
+                
+                var reportGen = new ReportGenerator();
+                string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, "");
                 // ------------------------
                 
                 int zLen = mask.GetLength(0);
@@ -468,8 +487,9 @@ namespace DeepBridge
                 MessageBox.Show(
                     $"🩸 Résultat du masque vasculaire\n\n" +
                     $"Left carotid: {leftResult}% stenosis / Right: {rightResult}%\n\n" +
-                    $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" +
-                    $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" +
+                    $"Pipeline utilisé : {(usedAI ? "Intelligence Artificielle (nnU-Net)" : "Filtre de Frangi (Fallback)")}\n" +
+                    (!usedAI ? $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" : "") +
+                    (!usedAI ? $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" : "") +
                     $"Voxels vaisseaux détectés : {vesselCount:N0}\n" +
                     $"Volume total : {zLen * yLen * xLen:N0} voxels\n" +
                     $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +

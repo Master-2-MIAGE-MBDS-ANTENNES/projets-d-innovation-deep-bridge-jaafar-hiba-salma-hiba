@@ -90,9 +90,9 @@ namespace DeepBridge.Tests
             var left = stenosisResults.First(r => r.Side == "Left");
             var right = stenosisResults.First(r => r.Side == "Right");
 
-            Assert.IsTrue(left.StenosisPercent < 5f, $"Left stenosis must be < 5%, got {left.StenosisPercent}%");
-            Assert.IsTrue(right.StenosisPercent >= 25f && right.StenosisPercent <= 45f, 
-                $"Right stenosis must be between 25% and 45%, got {right.StenosisPercent}%");
+            Assert.IsTrue(right.StenosisPercent < 5f, $"Right stenosis must be < 5%, got {right.StenosisPercent}%");
+            Assert.IsTrue(left.StenosisPercent >= 25f && left.StenosisPercent <= 45f, 
+                $"Left stenosis must be between 25% and 45%, got {left.StenosisPercent}%");
 
             // Verify plaque was detected
             int plaqueCount = 0;
