@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DeepBridge.Core\DeepBridge.Core.csproj" />
     <ProjectReference Include="..\DeepBridge.Processing\DeepBridge.Processing.csproj" />
+    <ProjectReference Include="..\DeepBridge.AI\DeepBridge.AI.csproj" />
   </ItemGroup>
 
 </Project>
