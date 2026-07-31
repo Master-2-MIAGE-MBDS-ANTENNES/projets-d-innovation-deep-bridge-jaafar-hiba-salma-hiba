@@ -1,37 +1,39 @@
 # Carotid Labeler
 
-Fast semi-automatic labeling tool for cervical and cerebral carotid arteries on
-CT angiography, producing nnU-Net ready masks. Built around one idea: the
-contrast-filled lumen is bright, so one click can grow a vessel across hundreds
-of slices instead of painting each one by hand.
+Outil de labellisation semi-automatique rapide pour les artères carotides
+cervicales et cérébrales sur angioscanner (CT angiography), produisant des
+masques prêts pour nnU-Net. Construit autour d'une idée simple : la lumière
+opacifiée par le contraste est brillante, donc un seul clic peut faire croître
+un vaisseau sur des centaines de coupes au lieu de peindre chacune à la main.
 
-## Why this is fast
+## Pourquoi c'est rapide
 
-A human painting a 1000-slice neck CTA by hand is roughly a day per patient.
-Here the workflow is:
+Peindre à la main un CTA cervical de 1000 coupes prend environ une journée par
+patient. Ici, le flux de travail est :
 
-1. Click once inside the carotid lumen in the neck.
-2. A 3D region grow climbs the bright vessel slice by slice and stops at bone.
-3. The annotator only corrects the hard 10 percent (the skull-base siphon, where
-   bone and contrast have similar density).
-4. Export a NIfTI mask whose geometry matches the CT exactly.
+1. Cliquer une fois à l'intérieur de la lumière carotidienne au niveau du cou.
+2. Une croissance de région 3D remonte le vaisseau brillant coupe par coupe et
+   s'arrête à l'os.
+3. L'annotateur corrige seulement les 10 % difficiles (le siphon à la base du
+   crâne, où l'os et le contraste ont une densité similaire).
+4. Exporter un masque NIfTI dont la géométrie correspond exactement au CT.
 
-Validated on a real 1059-slice TSA study: one seed grew a clean carotid mask
-across 240 slices without leaking into bone.
+Validé sur une étude TSA réelle de 1059 coupes : une seule graine (seed) a fait
+croître un masque carotidien propre sur 240 coupes sans fuite dans l'os.
 
 ## Labels
 
-| value | name  | meaning                  |
-|-------|-------|--------------------------|
-| 1     | R-CCA | right common carotid     |
-| 2     | L-CCA | left common carotid      |
-| 3     | R-ICA | right internal carotid   |
-| 4     | L-ICA | left internal carotid    |
+| valeur | nom   | signification            |
+|--------|-------|--------------------------|
+| 1      | R-CCA | carotide commune droite  |
+| 2      | L-CCA | carotide commune gauche  |
+| 3      | R-ICA | carotide interne droite  |
+| 4      | L-ICA | carotide interne gauche  |
 
-Lateral inversion rule from the protocol: patient RIGHT is on the LEFT of the
-screen. The viewer prints this reminder on every slice.
+Règle d'inversion latérale du protocole : la DROITE du patient est à GAUCHE de
+l'écran. La visionneuse affiche ce rappel sur chaque coupe.
 
-## Run locally
+## Exécution en local
 
 ```bash
 cd backend
@@ -39,62 +41,67 @@ pip install -r ../requirements.txt
 uvicorn app:app --reload --port 8000
 ```
 
-Open http://localhost:8000, paste the path to a DICOM folder (the folder that
-holds the .dcm files for one series), click Load series.
+Ouvrir http://localhost:8000, coller le chemin d'un dossier DICOM (le dossier
+contenant les fichiers .dcm d'une série), cliquer sur Charger la série.
 
-## Controls
+## Contrôles
 
-| action            | how                                  |
-|-------------------|--------------------------------------|
-| scroll slices     | mouse wheel, or arrow up / down      |
-| pick label        | click label, or keys 1 to 4          |
-| seed grow         | Seed mode, click inside the vessel   |
-| manual correct    | Brush mode, drag                     |
-| erase             | Erase mode, drag                     |
-| window / contrast | center and width sliders             |
-| export            | multi-label or binary .nii.gz        |
+| action                  | comment                                |
+|-------------------------|-----------------------------------------|
+| défiler les coupes      | molette de la souris, ou flèches haut/bas |
+| choisir un label        | cliquer sur le label, ou touches 1 à 4  |
+| croissance par graine   | mode Graine, cliquer dans le vaisseau   |
+| correction manuelle     | mode Pinceau, glisser                   |
+| effacer                 | mode Gomme, glisser                     |
+| fenêtre / contraste     | curseurs centre et largeur              |
+| exporter                | .nii.gz multi-label ou binaire          |
 
-## Tuning the grow
+## Ajuster la croissance
 
-The grow keeps voxels in an HU band, default 150 to 450. Contrast lumen sits in
-that band, bone is denser and gets excluded. If a faint vessel is missed, raise
-the upper bound a little. If the grow leaks into bone, you seeded too close to
-bone or the upper bound is too high.
+La croissance conserve les voxels dans une bande de Hounsfield (HU), par
+défaut 150 à 450. La lumière opacifiée se situe dans cette bande, l'os est plus
+dense et est exclu. Si un vaisseau peu contrasté est manqué, augmenter
+légèrement la borne supérieure. Si la croissance déborde dans l'os, la graine a
+été placée trop près de l'os ou la borne supérieure est trop élevée.
 
-For the skull-base internal carotid (the comma / siphon inside the petrous bone)
-thresholding alone is unreliable. Use the brush there, or add a Frangi
-vesselness pre-filter (see roadmap).
+Pour la carotide interne à la base du crâne (la virgule / siphon à l'intérieur
+du rocher pétreux), le seuillage seul n'est pas fiable. Utiliser le pinceau à
+cet endroit, ou ajouter un préfiltre de vesselness de Frangi (voir feuille de
+route).
 
-## nnU-Net handoff
+## Transmission vers nnU-Net
 
 ```
 nnUNet_raw/Dataset001_Carotid/
-  imagesTr/patient001_0000.nii.gz   <- convert the CT series once with SimpleITK
-  labelsTr/patient001.nii.gz        <- the export from this tool
+  imagesTr/patient001_0000.nii.gz   <- convertir la série CT une fois avec SimpleITK
+  labelsTr/patient001.nii.gz        <- l'export de cet outil
 ```
 
-Both files come from SimpleITK with identical spacing, origin, and direction, so
-they align voxel for voxel.
+Les deux fichiers proviennent de SimpleITK avec un espacement (spacing), une
+origine et une direction identiques, donc ils s'alignent voxel par voxel.
 
-## Roadmap: internal now, SaaS later
+## Feuille de route : usage interne aujourd'hui, SaaS ensuite
 
-This runs on one machine today. The path to a sellable product keeps the same
-engine and backend:
+Cet outil tourne aujourd'hui sur une seule machine. Le chemin vers un produit
+commercialisable conserve le même moteur et le même backend :
 
-Phase 1 (this build): single user, local, one study at a time, file export.
+Phase 1 (cette version) : un seul utilisateur, en local, une étude à la fois,
+export de fichiers.
 
-Phase 2 (better masks): add a Frangi vesselness filter and a centerline-guided
-grow so the skull-base ICA needs almost no manual cleanup. This is the quality
-moat.
+Phase 2 (meilleurs masques) : ajouter un filtre de vesselness de Frangi et une
+croissance guidée par ligne centrale (centerline) pour que l'ICA à la base du
+crâne nécessite presque aucun nettoyage manuel. C'est l'avantage qualité
+différenciant.
 
-Phase 3 (multi-user): add login, a Postgres table for studies and annotations,
-per-annotator audit trail, and the document's QA review step (annotator submits,
-reviewer approves or rejects). The FastAPI backend stays, you add auth and a DB.
+Phase 3 (multi-utilisateurs) : ajouter une authentification, une table
+Postgres pour les études et annotations, une piste d'audit par annotateur, et
+l'étape de revue qualité du document (l'annotateur soumet, le relecteur
+approuve ou rejette). Le backend FastAPI reste, on ajoute l'authentification et
+une base de données.
 
-Phase 4 (SaaS): object storage for studies, per-seat billing, a project /
-dataset model so each customer labels their own data. Deploy the same container
-behind a load balancer.
+Phase 4 (SaaS) : stockage objet pour les études, facturation par siège, un
+modèle projet / dataset pour que chaque client labellise ses propres données.
+Déployer le même conteneur derrière un répartiteur de charge (load balancer).
 
-Nothing in phase 1 is thrown away. The seed-grow engine in engine.py is the part
-customers pay for.
-```
+Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans
+engine.py est la partie pour laquelle les clients paient.
