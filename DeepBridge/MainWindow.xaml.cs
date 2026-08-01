@@ -424,20 +424,28 @@ namespace DeepBridge
                 // --- IA vs FRANGI HYBRID PIPELINE ---
                 bool[,,]? mask = null;
                 bool usedAI = false;
+                bool aiModelFound = false;
+                bool aiAttempted = false;
 
-                // 1. Essai de l'inférence IA en premier
+                // 1. Essai de l'inférence IA en premier (uniquement si le modèle existe)
                 string modelPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "deepbridge_carotids.onnx");
-                using (var engine = new DeepBridge.AI.InferenceEngine(modelPath))
+                aiModelFound = File.Exists(modelPath);
+
+                if (aiModelFound)
                 {
-                    if (engine.IsModelLoaded())
+                    using (var engine = new DeepBridge.AI.InferenceEngine(modelPath))
                     {
-                        // Dans un scénario réel, il faut utiliser les données HU brutes.
-                        mask = await Task.Run(() => engine.Predict(_currentVolume.VoxelData));
-                        if (mask != null) usedAI = true;
+                        if (engine.IsModelLoaded())
+                        {
+                            aiAttempted = true;
+                            // Dans un scénario réel, il faut utiliser les données HU brutes.
+                            mask = await Task.Run(() => engine.Predict(_currentVolume.VoxelData));
+                            if (mask != null) usedAI = true;
+                        }
                     }
                 }
 
-                // 2. Fallback Frangi si l'IA échoue ou si le modèle est absent
+                // 2. Pipeline Frangi si l'IA est indisponible ou échoue
                 if (mask == null)
                 {
                     var vesselProcessor = new VesselnessProcessor(FrangiParameters.ForCarotids());
@@ -460,7 +468,10 @@ namespace DeepBridge
                 var stenosisResults = await Task.Run(() => stenosisQuantifier.Compute(mask, plaqueMask, _currentVolume));
                 
                 var reportGen = new ReportGenerator();
-                string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, "");
+                string outputDirectory = string.IsNullOrWhiteSpace(_currentStudyFolder)
+                    ? AppDomain.CurrentDomain.BaseDirectory
+                    : _currentStudyFolder;
+                string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, outputDirectory);
                 // ------------------------
                 
                 int zLen = mask.GetLength(0);
@@ -478,21 +489,50 @@ namespace DeepBridge
 
                 string leftResult = stenosisResults.FirstOrDefault(r => r.Side == "Left")?.StenosisPercent.ToString("F0") ?? "0";
                 string rightResult = stenosisResults.FirstOrDefault(r => r.Side == "Right")?.StenosisPercent.ToString("F0") ?? "0";
+                var leftClinical = stenosisResults.FirstOrDefault(r => r.Side == "Left");
+                var rightClinical = stenosisResults.FirstOrDefault(r => r.Side == "Right");
 
                 // Rafraîchir l'UI (2D et 3D) pour afficher les vaisseaux en rouge
                 RenderAllSlices();
                 if (ChkShowSlice?.IsChecked == true) RenderSliceOverlay();
                 _ = RenderVolume3D(_currentVolume);
 
+                string pipelineLine = usedAI
+                    ? "Intelligence Artificielle (nnU-Net)"
+                    : "Filtre de Frangi (mode classique)";
+
+                string aiInfoLine = string.Empty;
+                if (!usedAI)
+                {
+                    if (!aiModelFound)
+                        aiInfoLine = "IA : modèle ONNX introuvable, pipeline Frangi utilisé.\n";
+                    else if (aiAttempted)
+                        aiInfoLine = "IA : exécution non concluante, pipeline Frangi utilisé.\n";
+                    else
+                        aiInfoLine = "IA : session ONNX indisponible, pipeline Frangi utilisé.\n";
+                }
+
+                string prefilterLine = string.Empty;
+                if (!usedAI)
+                    prefilterLine = useMedian ? "Préfiltre bruit : Médian 3D\n" : "Préfiltre bruit : Gaussien\n";
+
+                string clinicalLines =
+                    $"\n🧪 Quantification NASCET :\n" +
+                    $"• Left grade : {leftClinical?.Grade.ToString() ?? "Normal"} | Dmin={leftClinical?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={leftClinical?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n" +
+                    $"• Right grade : {rightClinical?.Grade.ToString() ?? "Normal"} | Dmin={rightClinical?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={rightClinical?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n";
+
                 MessageBox.Show(
                     $"🩸 Résultat du masque vasculaire\n\n" +
                     $"Left carotid: {leftResult}% stenosis / Right: {rightResult}%\n\n" +
-                    $"Pipeline utilisé : {(usedAI ? "Intelligence Artificielle (nnU-Net)" : "Filtre de Frangi (Fallback)")}\n" +
-                    (!usedAI ? $"Filtre utilisé : {(useMedian ? "Médian 3D" : "Gaussien")}\n" : "") +
+                    $"Pipeline utilisé : {pipelineLine}\n" +
+                    aiInfoLine +
+                    prefilterLine +
                     (!usedAI ? $"Seuils : {(int)VesselMinSlider.Value} - {(int)VesselMaxSlider.Value} HU\n" : "") +
                     $"Voxels vaisseaux détectés : {vesselCount:N0}\n" +
                     $"Volume total : {zLen * yLen * xLen:N0} voxels\n" +
                     $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +
+                    clinicalLines +
+                    $"\n📄 Rapport clinique JSON : {reportPath}\n" +
                     $"\n\n🔧 Détails du traitement :\n" +
                     $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
                     $"• Seuil min HU : {minHU}\n" +
