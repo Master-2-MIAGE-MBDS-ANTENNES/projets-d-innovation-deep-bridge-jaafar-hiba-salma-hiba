@@ -151,7 +151,15 @@ node_modules/
 # Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
 *$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
 
 # Backup & report files from converting an old project file
 _UpgradeReport_Files/
@@ -228,3 +236,31 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Project-specific / sensitive files (from HibaEl)
+# Auto-saved label masks (patient data — keep out of git)
+.carotid_labels.npz
+**/.carotid_labels.npz
+
+# Local project database (patient data — keep out of git)
+carotid.db
+carotid.db-wal
+carotid.db-shm
+
+# NIfTI exports
+*.nii
+*.nii.gz
+
+# Patient DICOM data
+Patient A/
+Patient*/
+
+# OS / misc added upstream
+desktop.ini
+
+# IDE misc
+.claude/
+
+# uvicorn / FastAPI
+*.log
+Patient A.zip
