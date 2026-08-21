@@ -8,6 +8,7 @@ namespace DeepBridge.Core.Models
 {
     public class DicomVolume
     {
+        public string SourceFileName { get; set; } = string.Empty;
         public string PatientID { get; set; }
         public string PatientAge { get; set; }
         public string PatientSex { get; set; }

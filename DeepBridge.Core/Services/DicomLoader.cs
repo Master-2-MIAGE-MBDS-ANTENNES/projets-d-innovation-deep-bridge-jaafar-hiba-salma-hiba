@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +14,57 @@ namespace DeepBridge.Core.Services
 {
     public class DicomLoader
     {
+        public (DicomVolume Volume, List<string> Errors) LoadCabinet(string cabFilePath)
+        {
+            if (!File.Exists(cabFilePath))
+                throw new Exception($"Le fichier CAB n'existe pas : {cabFilePath}");
+
+            string extractionDirectory = Path.Combine(
+                Path.GetTempPath(),
+                "DeepBridge",
+                Path.GetFileNameWithoutExtension(cabFilePath) + "_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(extractionDirectory);
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "expand.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+            startInfo.ArgumentList.Add("-F:*");
+            startInfo.ArgumentList.Add(cabFilePath);
+            startInfo.ArgumentList.Add(extractionDirectory);
+
+            using var process = Process.Start(startInfo)
+                ?? throw new Exception("Impossible de démarrer l'extracteur CAB Windows.");
+            Task<string> errorTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(30 * 60 * 1000))
+            {
+                try
+                {
+                    process.Kill(true);
+                }
+                catch
+                {
+                    // The process may already have exited while the timeout was handled.
+                }
+
+                throw new Exception("L'extraction CAB a dépassé 30 minutes et a été arrêtée.");
+            }
+
+            if (process.ExitCode != 0)
+            {
+                string details = errorTask.GetAwaiter().GetResult().Trim();
+                throw new Exception($"Échec de l'extraction CAB{(string.IsNullOrWhiteSpace(details) ? "." : $" : {details}")}");
+            }
+
+            var result = LoadFullVolume(extractionDirectory);
+            result.Volume.SourceFileName = Path.GetFileNameWithoutExtension(cabFilePath);
+            result.Errors.Insert(0, $"INFO: Archive CAB extraite automatiquement depuis {Path.GetFileName(cabFilePath)}");
+            return result;
+        }
+
         public (DicomVolume Volume, List<string> Errors) LoadFullVolume(string folderPath)
         {
             var errors = new List<string>();
@@ -196,6 +248,7 @@ namespace DeepBridge.Core.Services
 
             var volume = new DicomVolume
             {
+                SourceFileName = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
                 PatientID = firstDs.GetSingleValueOrDefault(DicomTag.PatientID, "Inconnu"),
                 PatientAge = firstDs.GetSingleValueOrDefault(DicomTag.PatientAge, "N/A"),
                 PatientSex = firstDs.GetSingleValueOrDefault(DicomTag.PatientSex, "N/A"),
