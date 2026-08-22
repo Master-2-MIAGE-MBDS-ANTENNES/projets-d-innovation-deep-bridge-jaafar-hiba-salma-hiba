@@ -1,5 +1,7 @@
 {
   "PatientID": "1358863719",
+  "source_study_name": "SF103E8_10.241.3.232_20210118173900817_CT",
+  "generated_report_file": "Report_1358863719_20260801_093926.json",
   "GeneratedAt": "2026-08-01T09:39:26.320013+01:00",
   "UsedAIPipeline": false,
   "SliceThicknessMm": 0.625,

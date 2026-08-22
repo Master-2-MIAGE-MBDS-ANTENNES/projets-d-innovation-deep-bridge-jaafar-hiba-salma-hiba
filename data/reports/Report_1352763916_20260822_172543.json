@@ -7,13 +7,7 @@
   "SliceThicknessMm": 0.3,
   "PixelSpacingMm": 0.488281,
   "StenosisFindings": [
-    {
-      "Side": "Right",
-      "StenosisPercent": 88.34751223790582,
-      "MinimumDiameterMm": 1.609267112370339,
-      "ReferenceDiameterMm": 13.810502488621552,
-      "Grade": "Severe"
-    },
+  
     {
       "Side": "Right",
       "StenosisPercent": 91.6524550595363,
