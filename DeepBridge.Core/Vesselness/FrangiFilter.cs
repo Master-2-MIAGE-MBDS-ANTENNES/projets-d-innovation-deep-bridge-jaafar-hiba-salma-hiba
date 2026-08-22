@@ -29,6 +29,14 @@ namespace DeepBridge.Core.Vesselness
             // Volume résultat initialisé à 0
             float[,,] result = new float[D, H, W];
 
+            double dz = spacingMm[0], dy = spacingMm[1], dx = spacingMm[2];
+            double dx2 = dx * dx;
+            double dy2 = dy * dy;
+            double dz2 = dz * dz;
+            double d4xy = 4.0 * dx * dy;
+            double d4xz = 4.0 * dx * dz;
+            double d4yz = 4.0 * dy * dz;
+
             double[] sigmas = p.GetSigmasMm();
             Console.WriteLine($"[Frangi] {sigmas.Length} échelles : {sigmas[0]}mm → {sigmas[^1]}mm");
 
@@ -39,35 +47,32 @@ namespace DeepBridge.Core.Vesselness
 
                 // 1. Lissage Gaussien à cette échelle
                 float[,,] smoothed = GaussianKernel.Apply(volume, sigma, spacingMm);
+                double sigma2 = sigma * sigma;
 
-                // 2. Calcul Hessien (6 composantes)
-                float[][,,] H_mat = HessianComputer.Compute(smoothed, sigma, spacingMm);
-
-                // 3. Score Vesselness pour chaque voxel, max sur les échelles
-                Parallel.For(0, D, z => {
-                    for (int y = 0; y < H; y++)
-                    for (int x = 0; x < W; x++)
+                // 2. Fused Hessian finite differences + Eigen decomposition + Vesselness score
+                Parallel.For(1, D - 1, z => {
+                    for (int y = 1; y < H - 1; y++)
+                    for (int x = 1; x < W - 1; x++)
                     {
-                        // Extraire les 6 composantes Hessien
-                        double hxx = H_mat[HessianComputer.XX][z,y,x];
-                        double hyy = H_mat[HessianComputer.YY][z,y,x];
-                        double hzz = H_mat[HessianComputer.ZZ][z,y,x];
-                        double hxy = H_mat[HessianComputer.XY][z,y,x];
-                        double hxz = H_mat[HessianComputer.XZ][z,y,x];
-                        double hyz = H_mat[HessianComputer.YZ][z,y,x];
+                        float c = smoothed[z, y, x];
+                        if (c <= 1e-5f) continue;
 
-                        // Décomposer en valeurs propres triées par magnitude
-                        // FIX: Le solveur retourne les valeurs propres triées par VALEUR, mais l'algorithme de Frangi
-                        // requiert un tri par MAGNITUDE ABSOLUE (|λ1| ≤ |λ2| ≤ |λ3|). Sans ce tri, le score est presque toujours 0.
-                        var (e1, e2, e3) = EigenSolver3x3.Solve(hxx, hyy, hzz, hxy, hxz, hyz);
-                        var eigenValues = new[] { e1, e2, e3 };
-                        Array.Sort(eigenValues, (a, b) => Math.Abs(a).CompareTo(Math.Abs(b)));
-                        double l1 = eigenValues[0];
-                        double l2 = eigenValues[1];
-                        double l3 = eigenValues[2];
+                        double hxx = sigma2 * (smoothed[z, y, x + 1] - 2f * c + smoothed[z, y, x - 1]) / dx2;
+                        double hyy = sigma2 * (smoothed[z, y + 1, x] - 2f * c + smoothed[z, y - 1, x]) / dy2;
+                        double hzz = sigma2 * (smoothed[z + 1, y, x] - 2f * c + smoothed[z - 1, y, x]) / dz2;
 
-                        // Calculer le score et garder le maximum
+                        double hxy = sigma2 * (smoothed[z, y + 1, x + 1] - smoothed[z, y + 1, x - 1]
+                                             - smoothed[z, y - 1, x + 1] + smoothed[z, y - 1, x - 1]) / d4xy;
+
+                        double hxz = sigma2 * (smoothed[z + 1, y, x + 1] - smoothed[z + 1, y, x - 1]
+                                             - smoothed[z - 1, y, x + 1] + smoothed[z - 1, y, x - 1]) / d4xz;
+
+                        double hyz = sigma2 * (smoothed[z + 1, y + 1, x] - smoothed[z + 1, y - 1, x]
+                                             - smoothed[z - 1, y + 1, x] + smoothed[z - 1, y - 1, x]) / d4yz;
+
+                        var (l1, l2, l3) = EigenSolver3x3.Solve(hxx, hyy, hzz, hxy, hxz, hyz);
                         float score = ComputeScore(l1, l2, l3, p);
+
                         if (score > result[z, y, x])
                             result[z, y, x] = score;
                     }

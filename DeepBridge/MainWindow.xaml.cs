@@ -441,7 +441,7 @@ namespace DeepBridge
             return roiMask;
         }
 
-        private bool[,,] KeepLargestComponents(bool[,,] mask, int numToKeep)
+        private bool[,,] KeepLargestComponents(bool[,,] mask, int numToKeep = 2)
         {
             int D = mask.GetLength(0);
             int H = mask.GetLength(1);
@@ -450,7 +450,8 @@ namespace DeepBridge
             bool[,,] visited = new bool[D, H, W];
             bool[,,] result = new bool[D, H, W];
 
-            var componentSizes = new List<(int Size, List<(int z, int y, int x)> Voxels)>();
+            var rightComponents = new List<(int Size, List<(int z, int y, int x)> Voxels)>();
+            var leftComponents = new List<(int Size, List<(int z, int y, int x)> Voxels)>();
 
             // Parcours BFS (Breadth-First Search) pour trouver les composantes connectées en 3D
             for (int z = 0; z < D; z++)
@@ -467,6 +468,7 @@ namespace DeepBridge
                             queue.Enqueue((z, y, x));
                             visited[z, y, x] = true;
 
+                            double sumX = 0;
                             int[] dz = { -1, 1, 0, 0, 0, 0 };
                             int[] dy = { 0, 0, -1, 1, 0, 0 };
                             int[] dx = { 0, 0, 0, 0, -1, 1 };
@@ -475,6 +477,7 @@ namespace DeepBridge
                             {
                                 var current = queue.Dequeue();
                                 voxels.Add(current);
+                                sumX += current.x;
 
                                 for (int i = 0; i < 6; i++)
                                 {
@@ -492,21 +495,34 @@ namespace DeepBridge
                                     }
                                 }
                             }
-                            componentSizes.Add((voxels.Count, voxels));
+
+                            if (voxels.Count > 0)
+                            {
+                                double avgX = sumX / voxels.Count;
+                                if (avgX < (W / 2.0))
+                                    rightComponents.Add((voxels.Count, voxels));
+                                else
+                                    leftComponents.Add((voxels.Count, voxels));
+                            }
                         }
                     }
                 }
             }
 
-            // Trier par taille décroissante et ne garder que les N plus grands (les 2 carotides)
-            var largestComponents = componentSizes.OrderByDescending(c => c.Size).Take(numToKeep).ToList();
-
-            foreach (var comp in largestComponents)
+            // Sélectionner la plus grande composante à droite (Patient's Right, X < W/2)
+            var bestRight = rightComponents.OrderByDescending(c => c.Size).FirstOrDefault();
+            if (bestRight.Voxels != null)
             {
-                foreach (var v in comp.Voxels)
-                {
-                    result[v.z, v.y, v.x] = true;
-                }
+                foreach (var (z, y, x) in bestRight.Voxels)
+                    result[z, y, x] = true;
+            }
+
+            // Sélectionner la plus grande composante à gauche (Patient's Left, X >= W/2)
+            var bestLeft = leftComponents.OrderByDescending(c => c.Size).FirstOrDefault();
+            if (bestLeft.Voxels != null)
+            {
+                foreach (var (z, y, x) in bestLeft.Voxels)
+                    result[z, y, x] = true;
             }
 
             return result;

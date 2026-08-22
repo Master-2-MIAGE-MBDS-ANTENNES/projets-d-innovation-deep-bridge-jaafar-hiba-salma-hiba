@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using DeepBridge.Core.Models;
@@ -31,7 +31,8 @@ namespace DeepBridge.Processing
             int xLen = volume.Width;
 
             var clamped = new float[zLen, yLen, xLen];
-            for (int z = 0; z < zLen; z++)
+            Parallel.For(0, zLen, z =>
+            {
                 for (int y = 0; y < yLen; y++)
                     for (int x = 0; x < xLen; x++)
                     {
@@ -40,17 +41,20 @@ namespace DeepBridge.Processing
                         else if (v > HU_MAX) v = HU_MAX;
                         clamped[z, y, x] = v;
                     }
+            });
 
             float[,,] filtered = useMedian3D ? MedianFilter3x3x3(clamped) : Gaussian3x3x3_Separable(clamped);
 
             var mask = new bool[zLen, yLen, xLen];
-            for (int z = 0; z < zLen; z++)
+            Parallel.For(0, zLen, z =>
+            {
                 for (int y = 0; y < yLen; y++)
                     for (int x = 0; x < xLen; x++)
                     {
                         var val = filtered[z, y, x];
                         mask[z, y, x] = (val >= 150f && val <= 350f);
                     }
+            });
 
             FilteredVolume = filtered;
             VesselMask = mask;
@@ -65,12 +69,12 @@ namespace DeepBridge.Processing
 
             Parallel.For(0, zLen, z =>
             {
-                var values = new List<float>(27);
+                Span<float> buf = stackalloc float[27];
                 for (int y = 0; y < yLen; y++)
                 {
                     for (int x = 0; x < xLen; x++)
                     {
-                        values.Clear();
+                        int count = 0;
                         for (int dz = -1; dz <= 1; dz++)
                         {
                             int zz = z + dz;
@@ -83,12 +87,25 @@ namespace DeepBridge.Processing
                                 {
                                     int xx = x + dx;
                                     if (xx < 0 || xx >= xLen) continue;
-                                    values.Add(src[zz, yy, xx]);
+                                    buf[count++] = src[zz, yy, xx];
                                 }
                             }
                         }
-                        values.Sort();
-                        dst[z, y, x] = values[values.Count / 2];
+
+                        // Fast stack insertion sort
+                        for (int i = 1; i < count; i++)
+                        {
+                            float key = buf[i];
+                            int j = i - 1;
+                            while (j >= 0 && buf[j] > key)
+                            {
+                                buf[j + 1] = buf[j];
+                                j--;
+                            }
+                            buf[j + 1] = key;
+                        }
+
+                        dst[z, y, x] = buf[count / 2];
                     }
                 }
             });
@@ -102,12 +119,10 @@ namespace DeepBridge.Processing
             int yLen = src.GetLength(1);
             int xLen = src.GetLength(2);
 
-            int[] k = { 1, 2, 1 };
+            var bufA = new float[zLen, yLen, xLen];
+            var bufB = new float[zLen, yLen, xLen];
 
-            var tempX = new float[zLen, yLen, xLen];
-            var tempXY = new float[zLen, yLen, xLen];
-            var dst = new float[zLen, yLen, xLen];
-
+            // Pass 1: X axis
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -119,14 +134,15 @@ namespace DeepBridge.Processing
                         {
                             int xx = x + i;
                             if (xx < 0 || xx >= xLen) continue;
-                            int w = k[i + 1];
+                            int w = (i == 0) ? 2 : 1;
                             acc += src[z, y, xx] * w;
                             sumW += w;
                         }
-                        tempX[z, y, x] = acc / Math.Max(1, sumW);
+                        bufA[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
+            // Pass 2: Y axis
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -138,14 +154,15 @@ namespace DeepBridge.Processing
                         {
                             int yy = y + j;
                             if (yy < 0 || yy >= yLen) continue;
-                            int w = k[j + 1];
-                            acc += tempX[z, yy, x] * w;
+                            int w = (j == 0) ? 2 : 1;
+                            acc += bufA[z, yy, x] * w;
                             sumW += w;
                         }
-                        tempXY[z, y, x] = acc / Math.Max(1, sumW);
+                        bufB[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
+            // Pass 3: Z axis
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -157,15 +174,15 @@ namespace DeepBridge.Processing
                         {
                             int zz = z + kz;
                             if (zz < 0 || zz >= zLen) continue;
-                            int w = k[kz + 1];
-                            acc += tempXY[zz, y, x] * w;
+                            int w = (kz == 0) ? 2 : 1;
+                            acc += bufB[zz, y, x] * w;
                             sumW += w;
                         }
-                        dst[z, y, x] = acc / Math.Max(1, sumW);
+                        bufA[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
-            return dst;
+            return bufA;
         }
 
         /// <summary>
@@ -312,15 +329,16 @@ namespace DeepBridge.Processing
             int yLen = volume.GetLength(1);
             int xLen = volume.GetLength(2);
             int r = kernelSize / 2;
+            int maxCap = kernelSize * kernelSize * kernelSize;
             var dst = new float[zLen, yLen, xLen];
 
             Parallel.For(0, zLen, z =>
             {
-                var values = new List<float>(kernelSize * kernelSize * kernelSize);
+                Span<float> buf = (maxCap <= 125) ? stackalloc float[maxCap] : new float[maxCap];
                 for (int y = 0; y < yLen; y++)
                     for (int x = 0; x < xLen; x++)
                     {
-                        values.Clear();
+                        int count = 0;
                         for (int dz = -r; dz <= r; dz++)
                         {
                             int zz = z + dz;
@@ -333,12 +351,25 @@ namespace DeepBridge.Processing
                                 {
                                     int xx = x + dx;
                                     if (xx < 0 || xx >= xLen) continue;
-                                    values.Add(volume[zz, yy, xx]);
+                                    buf[count++] = volume[zz, yy, xx];
                                 }
                             }
                         }
-                        values.Sort();
-                        dst[z, y, x] = values[values.Count / 2];
+
+                        // Fast insertion sort
+                        for (int i = 1; i < count; i++)
+                        {
+                            float key = buf[i];
+                            int j = i - 1;
+                            while (j >= 0 && buf[j] > key)
+                            {
+                                buf[j + 1] = buf[j];
+                                j--;
+                            }
+                            buf[j + 1] = key;
+                        }
+
+                        dst[z, y, x] = buf[count / 2];
                     }
             });
 
