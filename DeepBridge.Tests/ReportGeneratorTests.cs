@@ -18,6 +18,7 @@ namespace DeepBridge.Tests
             var volume = new DicomVolume
             {
                 PatientID = "TEST_PATIENT",
+                SourceFileName = "original_study_folder",
                 SliceThickness = 1.0,
                 PixelSpacing = 0.5
             };
@@ -41,6 +42,8 @@ namespace DeepBridge.Tests
             Assert.IsTrue(json.Contains("UsedAIPipeline"));
             Assert.IsTrue(json.Contains("StenosisFindings"));
             Assert.IsTrue(json.Contains("Severe"));
+            Assert.IsTrue(json.Contains("original_study_folder"));
+            Assert.IsTrue(json.Contains("generated_report_file"));
 
             // Cleanup
             if (File.Exists(reportPath))

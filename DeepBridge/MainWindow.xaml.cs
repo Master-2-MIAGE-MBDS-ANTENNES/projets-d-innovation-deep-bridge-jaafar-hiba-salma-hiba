@@ -25,6 +25,7 @@ namespace DeepBridge
         private List<string> _currentErrors = new List<string>();
         private ModelVisual3D? _sliceVisual;
         private bool[,,]? _currentVesselMask;
+        private string _currentStudyFolder = string.Empty;
 
         public MainWindow()
         {
@@ -53,6 +54,7 @@ namespace DeepBridge
                     _currentVolume = volume;
                     _currentErrors = errors;
                     _currentVesselMask = null; // Réinitialiser le masque
+                    _currentStudyFolder = selectedPath;
 
                     // --- FIX 2 : Passer les erreurs au service de rapport ---
                     // Le service va maintenant générer le JSON ET le CSV global
@@ -104,6 +106,136 @@ namespace DeepBridge
                     MessageBox.Show("Erreur critique : " + ex.Message, "Erreur", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+        }
+
+        private async void OnLoadCabClick(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Archives CAB (*.cab)|*.cab|Tous les fichiers (*.*)|*.*",
+                Title = "Sélectionner une archive CAB contenant les images DICOM"
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            LoadProgress.IsIndeterminate = true;
+            TxtReport.Text = $"Extraction et chargement en cours...\nArchive: {dialog.FileName}";
+
+            try
+            {
+                var result = await Task.Run(() => _loader.LoadCabinet(dialog.FileName));
+                var volume = result.Volume;
+                var errors = result.Errors;
+
+                _currentVolume = volume;
+                _currentErrors = errors;
+                _currentVesselMask = null;
+                _currentStudyFolder = Path.GetDirectoryName(dialog.FileName) ?? string.Empty;
+                _qaService.GenerateAndSave(volume, errors, _currentStudyFolder);
+
+                LoadProgress.IsIndeterminate = false;
+                var debugMessages = errors.Where(err => err.StartsWith("DEBUG:")).ToList();
+                var infoMessages = errors.Where(err => err.StartsWith("INFO:")).ToList();
+                var realErrors = errors.Where(err => !err.StartsWith("DEBUG:") && !err.StartsWith("INFO:")).ToList();
+                string statusIcon = realErrors.Count == 0 ? "✅" : "⚠️";
+                TxtReport.Text = $"{statusIcon} Archive CAB chargée !\n" +
+                                 $"Patient : {volume.PatientID}\n" +
+                                 $"Coupes : {volume.Depth}\n" +
+                                 $"Taille : {volume.Width}x{volume.Height}x{volume.Depth}\n" +
+                                 $"Messages info : {infoMessages.Count + debugMessages.Count}\n" +
+                                 $"Source : {volume.SourceFileName}";
+
+                BtnShowErrors.Visibility = errors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                UpdateSliceSliderMaximum();
+                UpdateAllSlicingSliders();
+                RenderAllSlices();
+                await RenderVolume3D(volume);
+            }
+            catch (Exception ex)
+            {
+                LoadProgress.IsIndeterminate = false;
+                MessageBox.Show("Erreur lors du chargement CAB : " + ex.Message, "Erreur", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private string? UpdateClinicalDataFiles(string reportPath, DicomVolume volume, IEnumerable<StenosisResult> stenosisResults)
+        {
+            string? projectRoot = FindProjectRoot();
+            if (projectRoot == null)
+                return null;
+
+            string reportsDirectory = Path.Combine(projectRoot, "data", "reports");
+            Directory.CreateDirectory(reportsDirectory);
+            string repositoryReportPath = Path.Combine(reportsDirectory, Path.GetFileName(reportPath));
+            if (!string.Equals(Path.GetFullPath(reportPath), Path.GetFullPath(repositoryReportPath), StringComparison.OrdinalIgnoreCase))
+                File.Copy(reportPath, repositoryReportPath, true);
+
+            string csvPath = Path.Combine(projectRoot, "data", "clinical_decisions.csv");
+            string patientId = volume.PatientID ?? "Unknown";
+            string sourceFile = string.IsNullOrWhiteSpace(volume.SourceFileName) ? "unknown_source" : volume.SourceFileName;
+            double maxStenosis = stenosisResults.Any()
+                ? stenosisResults.Max(result => result.StenosisPercent)
+                : 0.0;
+            string decision = maxStenosis >= 80 ? "surgery" : maxStenosis >= 50 ? "medical" : "surveillance";
+
+            var lines = File.Exists(csvPath)
+                ? File.ReadAllLines(csvPath).ToList()
+                : new List<string> { "patient_id,symptomatic,age,sex,hypertension,diabetes,smoking,source_file,decision" };
+            bool updated = false;
+            for (int index = 1; index < lines.Count; index++)
+            {
+                string[] fields = lines[index].Split(',');
+                if (fields.Length >= 9 && string.Equals(fields[0], patientId, StringComparison.OrdinalIgnoreCase))
+                {
+                    fields[7] = EscapeCsv(sourceFile);
+                    fields[8] = decision;
+                    lines[index] = string.Join(",", fields);
+                    updated = true;
+                    break;
+                }
+            }
+
+            if (!updated)
+            {
+                lines.Add($"{EscapeCsv(patientId)},0,0,M,0,0,0,{EscapeCsv(sourceFile)},{decision}");
+            }
+
+            File.WriteAllLines(csvPath, lines);
+            return $"✅ Données cliniques actualisées : {csvPath}";
+        }
+
+        private string? FindProjectRoot()
+        {
+            var startingDirectories = new[]
+            {
+                AppDomain.CurrentDomain.BaseDirectory,
+                Directory.GetCurrentDirectory(),
+                _currentStudyFolder
+            };
+
+            foreach (string startingDirectory in startingDirectories)
+            {
+                if (string.IsNullOrWhiteSpace(startingDirectory))
+                    continue;
+
+                var directory = new DirectoryInfo(startingDirectory);
+                while (directory != null)
+                {
+                    if (Directory.Exists(Path.Combine(directory.FullName, "data", "reports")))
+                        return directory.FullName;
+                    directory = directory.Parent;
+                }
+            }
+
+            return null;
+        }
+
+        private static string EscapeCsv(string value)
+        {
+            if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+                return $"\"{value.Replace("\"", "\"\"")}\"";
+            return value;
         }
 
         private async Task RenderVolume3D(DicomVolume volume)
@@ -472,6 +604,7 @@ namespace DeepBridge
                     ? AppDomain.CurrentDomain.BaseDirectory
                     : _currentStudyFolder;
                 string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, outputDirectory);
+                string? clinicalDataMessage = UpdateClinicalDataFiles(reportPath, _currentVolume, stenosisResults);
                 // ------------------------
                 
                 int zLen = mask.GetLength(0);
@@ -533,6 +666,7 @@ namespace DeepBridge
                     $"Ratio : {(double)vesselCount / (zLen * yLen * xLen) * 100:F2}%" +
                     clinicalLines +
                     $"\n📄 Rapport clinique JSON : {reportPath}\n" +
+                    (string.IsNullOrWhiteSpace(clinicalDataMessage) ? string.Empty : $"{clinicalDataMessage}\n") +
                     $"\n\n🔧 Détails du traitement :\n" +
                     $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
                     $"• Seuil min HU : {minHU}\n" +

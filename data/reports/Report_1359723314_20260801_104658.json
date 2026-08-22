@@ -1,0 +1,30 @@
+{
+  "PatientID": "1359723314",
+  "GeneratedAt": "2026-08-01T10:46:58.5438304+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.625,
+  "PixelSpacingMm": 0.408203,
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "StenosisPercent": 92.64705580600716,
+      "MinimumDiameterMm": 1.3810838369410012,
+      "ReferenceDiameterMm": 18.78273247428303,
+      "Grade": "Severe"
+    },
+    {
+      "Side": "Left",
+      "StenosisPercent": 95.53241944161566,
+      "MinimumDiameterMm": 1.0247347543324796,
+      "ReferenceDiameterMm": 22.937129861247843,
+      "Grade": "Severe"
+    },
+    {
+      "Side": "Right",
+      "StenosisPercent": 0.0,
+      "MinimumDiameterMm": 0.0,
+      "ReferenceDiameterMm": 0.0,
+      "Grade": "Normal"
+    }
+  ]
+}

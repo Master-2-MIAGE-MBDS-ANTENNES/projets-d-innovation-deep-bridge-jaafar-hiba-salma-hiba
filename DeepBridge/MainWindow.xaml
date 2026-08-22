@@ -21,6 +21,9 @@
                 <Button Content="📁 Charger DICOM" Click="OnLoadFolderClick" Height="40" 
                         Background="#007ACC" Foreground="White" FontWeight="Bold" Margin="0,0,0,10"/>
 
+                <Button Content="📦 Charger un fichier CAB" Click="OnLoadCabClick" Height="35"
+                    Background="#2E8B57" Foreground="White" FontWeight="Bold" Margin="0,0,0,10"/>
+
                 <ProgressBar x:Name="LoadProgress" Height="10" Margin="0,0,0,20" IsIndeterminate="False"/>
 
                 <GroupBox Header="📊 Rapport QA" Margin="0,0,0,10" Padding="10">
