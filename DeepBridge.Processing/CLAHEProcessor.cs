@@ -19,10 +19,15 @@ namespace DeepBridge.Processing
 
             float[,,] enhancedData = new float[D, H, W];
 
-            Parallel.For(0, D, z =>
-            {
-                ProcessSlice(inputVolume.VoxelData, enhancedData, z, H, W);
-            });
+            Parallel.For(0, D, 
+                () => (new int[8, 8, 256], new float[8, 8, 256]),
+                (z, loopState, localBuffers) =>
+                {
+                    ProcessSlice(inputVolume.VoxelData, enhancedData, z, H, W, localBuffers.Item1, localBuffers.Item2);
+                    return localBuffers;
+                },
+                _ => { }
+            );
 
             return new DicomVolume
             {
@@ -40,7 +45,7 @@ namespace DeepBridge.Processing
             };
         }
 
-        private void ProcessSlice(float[,,] input, float[,,] output, int z, int H, int W)
+        private void ProcessSlice(float[,,] input, float[,,] output, int z, int H, int W, int[,,] histograms, float[,,] cdf)
         {
             float minHU = float.MaxValue;
             float maxHU = float.MinValue;
@@ -70,7 +75,7 @@ namespace DeepBridge.Processing
             float range = maxHU - minHU;
             float binSize = range / numBins;
 
-            int[,,] histograms = new int[tilesY, tilesX, numBins];
+            Array.Clear(histograms, 0, histograms.Length);
 
             for (int ty = 0; ty < tilesY; ty++)
             {
@@ -96,7 +101,7 @@ namespace DeepBridge.Processing
             int clipLimitCount = (int)(clipLimit * tileArea / numBins);
             if (clipLimitCount < 1) clipLimitCount = 1;
 
-            float[,,] cdf = new float[tilesY, tilesX, numBins];
+            Array.Clear(cdf, 0, cdf.Length);
 
             for (int ty = 0; ty < tilesY; ty++)
             {

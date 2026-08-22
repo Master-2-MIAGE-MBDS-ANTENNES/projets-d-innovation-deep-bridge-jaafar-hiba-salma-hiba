@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DeepBridge.Core.Models;
 
 namespace DeepBridge.Processing
@@ -30,29 +31,34 @@ namespace DeepBridge.Processing
         /// </summary>
         public List<StenosisResult> Compute(bool[,,] vesselMask, float[,,] plaqueMask, DicomVolume volume)
         {
-            // 1. Extraire les centerlines des deux carotides
+            // 1. Extraire les centerlines des carotides
             var extractor = new CenterlineExtractor();
             var centerlines = extractor.Extract(vesselMask);
 
             // 2. Calculer le score NASCET pour chaque centerline
             var calculator = new NascentCalculator();
-            var results = new List<StenosisResult>();
+            var rawResults = new List<StenosisResult>();
 
             foreach (var cl in centerlines)
             {
                 var result = calculator.Compute(cl, volume.PixelSpacing);
                 result.Grade = GetGrade(result.StenosisPercent);
-                results.Add(result);
+                rawResults.Add(result);
             }
 
-            // Assurer qu'on a bien Left et Right même s'ils n'ont pas été détectés
-            if (!results.Exists(r => r.Side == "Left"))
-                results.Add(new StenosisResult { Side = "Left", StenosisPercent = 0, Grade = StenosisGrade.Normal });
-            
-            if (!results.Exists(r => r.Side == "Right"))
-                results.Add(new StenosisResult { Side = "Right", StenosisPercent = 0, Grade = StenosisGrade.Normal });
+            // Exactly one Left and one Right (clinically canonical)
+            var finalResults = new List<StenosisResult>();
 
-            return results;
+            var left = rawResults.Where(r => r.Side == "Left").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
+                       ?? new StenosisResult { Side = "Left", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+
+            var right = rawResults.Where(r => r.Side == "Right").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
+                        ?? new StenosisResult { Side = "Right", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+
+            finalResults.Add(left);
+            finalResults.Add(right);
+
+            return finalResults;
         }
 
         private StenosisGrade GetGrade(double stenosisPercent)

@@ -1,0 +1,36 @@
+{
+  "PatientID": "1352763916",
+  "source_study_name": "SF103E8_10.241.3.232_20210119155337095_CT",
+  "generated_report_file": "Report_1352763916_20260822_172543.json",
+  "GeneratedAt": "2026-08-22T17:25:43.2208728+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.3,
+  "PixelSpacingMm": 0.488281,
+  "StenosisFindings": [
+    {
+      "Side": "Right",
+      "StenosisPercent": 88.34751223790582,
+      "MinimumDiameterMm": 1.609267112370339,
+      "ReferenceDiameterMm": 13.810502488621552,
+      "Grade": "Severe"
+    },
+    {
+      "Side": "Right",
+      "StenosisPercent": 91.6524550595363,
+      "MinimumDiameterMm": 1.2060102976426759,
+      "ReferenceDiameterMm": 14.447484934123421,
+      "Grade": "Severe"
+    },
+    {
+      "Side": "Left",
+      "StenosisPercent": 0.0,
+      "MinimumDiameterMm": 0.0,
+      "ReferenceDiameterMm": 0.0,
+      "Grade": "Normal"
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

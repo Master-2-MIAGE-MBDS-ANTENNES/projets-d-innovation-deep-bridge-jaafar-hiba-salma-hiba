@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace DeepBridge.Core.Vesselness
 {
@@ -15,7 +15,7 @@ namespace DeepBridge.Core.Vesselness
         public static FrangiParameters ForCarotids() => new FrangiParameters
         {
             Alpha = 0.5, Beta = 0.4, C = 0.1,
-            SigmaMinMm = 1.0, SigmaMaxMm = 5.0, SigmaStepMm = 0.5, BrightVessels = true
+            SigmaMinMm = 1.0, SigmaMaxMm = 4.0, SigmaStepMm = 1.0, BrightVessels = true
         };
 
         public static FrangiParameters FastDebug() => new FrangiParameters

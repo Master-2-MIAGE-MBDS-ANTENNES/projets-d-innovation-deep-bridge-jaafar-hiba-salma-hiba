@@ -66,7 +66,7 @@ namespace DeepBridge.Core.Services
 
             Parallel.For(0, zLen, z =>
             {
-                var buf = new float[27];
+                Span<float> buf = stackalloc float[27];
                 for (int y = 0; y < yLen; y++)
                 {
                     for (int x = 0; x < xLen; x++)
@@ -88,7 +88,20 @@ namespace DeepBridge.Core.Services
                                 }
                             }
                         }
-                        Array.Sort(buf, 0, count);
+
+                        // Fast in-place insertion sort on stack buffer (N <= 27)
+                        for (int i = 1; i < count; i++)
+                        {
+                            float key = buf[i];
+                            int j = i - 1;
+                            while (j >= 0 && buf[j] > key)
+                            {
+                                buf[j + 1] = buf[j];
+                                j--;
+                            }
+                            buf[j + 1] = key;
+                        }
+
                         dst[z, y, x] = buf[count / 2];
                     }
                 }
@@ -103,12 +116,11 @@ namespace DeepBridge.Core.Services
             int yLen = src.GetLength(1);
             int xLen = src.GetLength(2);
 
-            int[] k = { 1, 2, 1 };
+            // Ping-pong between 2 buffers instead of allocating 3
+            var bufA = new float[zLen, yLen, xLen];
+            var bufB = new float[zLen, yLen, xLen];
 
-            var tempX = new float[zLen, yLen, xLen];
-            var tempXY = new float[zLen, yLen, xLen];
-            var dst = new float[zLen, yLen, xLen];
-
+            // Pass 1: X axis (src -> bufA)
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -120,14 +132,15 @@ namespace DeepBridge.Core.Services
                         {
                             int xx = x + i;
                             if (xx < 0 || xx >= xLen) continue;
-                            int w = k[i + 1];
+                            int w = (i == 0) ? 2 : 1;
                             acc += src[z, y, xx] * w;
                             sumW += w;
                         }
-                        tempX[z, y, x] = acc / Math.Max(1, sumW);
+                        bufA[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
+            // Pass 2: Y axis (bufA -> bufB)
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -139,14 +152,15 @@ namespace DeepBridge.Core.Services
                         {
                             int yy = y + j;
                             if (yy < 0 || yy >= yLen) continue;
-                            int w = k[j + 1];
-                            acc += tempX[z, yy, x] * w;
+                            int w = (j == 0) ? 2 : 1;
+                            acc += bufA[z, yy, x] * w;
                             sumW += w;
                         }
-                        tempXY[z, y, x] = acc / Math.Max(1, sumW);
+                        bufB[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
+            // Pass 3: Z axis (bufB -> bufA)
             Parallel.For(0, zLen, z =>
             {
                 for (int y = 0; y < yLen; y++)
@@ -158,15 +172,15 @@ namespace DeepBridge.Core.Services
                         {
                             int zz = z + kz;
                             if (zz < 0 || zz >= zLen) continue;
-                            int w = k[kz + 1];
-                            acc += tempXY[zz, y, x] * w;
+                            int w = (kz == 0) ? 2 : 1;
+                            acc += bufB[zz, y, x] * w;
                             sumW += w;
                         }
-                        dst[z, y, x] = acc / Math.Max(1, sumW);
+                        bufA[z, y, x] = acc / Math.Max(1, sumW);
                     }
             });
 
-            return dst;
+            return bufA;
         }
 
         public float[,,] ApplyVascularWindowing(float[,,] volume = null)

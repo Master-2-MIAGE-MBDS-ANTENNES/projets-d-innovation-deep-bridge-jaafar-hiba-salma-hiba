@@ -13,26 +13,31 @@ namespace DeepBridge.Core.Vesselness
         /// <param name="volume">Volume d'entrée normalisé [0,1]</param>
         /// <param name="sigmaMm">Sigma en mm</param>
         /// <param name="spacingMm">Spacing [Z,Y,X] en mm</param>
-        public static float[,,] Apply(float[,,] volume, double sigmaMm, double[] spacingMm)
+        public static float[,,] Apply(float[,,] volume, double sigmaMm, double[] spacingMm, float[,,]? scratch = null)
         {
             int D = volume.GetLength(0);
             int H = volume.GetLength(1);
             int W = volume.GetLength(2);
 
-            // Passe Z (axe 0)
+            float[,,] bufA = scratch ?? new float[D, H, W];
+            float[,,] bufB = new float[D, H, W];
+
+            // Passe Z (axe 0) : volume -> bufA
             double sigmaZ = sigmaMm / spacingMm[0];
             float[] kernelZ = BuildKernel1D(sigmaZ);
-            float[,,] tmp1 = Convolve1D(volume, kernelZ, axis: 0, D, H, W);
+            Convolve1DInto(volume, bufA, kernelZ, axis: 0, D, H, W);
 
-            // Passe Y (axe 1)
+            // Passe Y (axe 1) : bufA -> bufB
             double sigmaY = sigmaMm / spacingMm[1];
             float[] kernelY = BuildKernel1D(sigmaY);
-            float[,,] tmp2 = Convolve1D(tmp1, kernelY, axis: 1, D, H, W);
+            Convolve1DInto(bufA, bufB, kernelY, axis: 1, D, H, W);
 
-            // Passe X (axe 2)
+            // Passe X (axe 2) : bufB -> bufA
             double sigmaX = sigmaMm / spacingMm[2];
             float[] kernelX = BuildKernel1D(sigmaX);
-            return Convolve1D(tmp2, kernelX, axis: 2, D, H, W);
+            Convolve1DInto(bufB, bufA, kernelX, axis: 2, D, H, W);
+
+            return bufA;
         }
 
         // ── Noyau Gaussien 1D ──────────────────────────────────────
@@ -59,10 +64,9 @@ namespace DeepBridge.Core.Vesselness
 
         // ── Convolution 1D sur un axe ──────────────────────────────
 
-        private static float[,,] Convolve1D(float[,,] src, float[] kernel,
-                                             int axis, int D, int H, int W)
+        private static void Convolve1DInto(float[,,] src, float[,,] dst, float[] kernel,
+                                           int axis, int D, int H, int W)
         {
-            float[,,] dst = new float[D, H, W];
             int half = kernel.Length / 2;
 
             switch (axis)
@@ -99,7 +103,7 @@ namespace DeepBridge.Core.Vesselness
                     });
                     break;
 
-                case 2: // axe X
+                case 2: // axe X (mémoire contiguë - très rapide)
                     Parallel.For(0, D, z => {
                         for (int y = 0; y < H; y++)
                         for (int x = 0; x < W; x++)
@@ -115,7 +119,6 @@ namespace DeepBridge.Core.Vesselness
                     });
                     break;
             }
-            return dst;
         }
     }
 }
