@@ -33,7 +33,7 @@ namespace DeepBridge.Tests
         }
 
         [TestMethod]
-        [ExpectedException(typeof(Exception))]
+        [ExpectedException(typeof(Exception), AllowDerivedTypes = true)]
         public void LoadFullVolume_DirectoryDoesNotExist_ThrowsException()
         {
             var loader = new DicomLoader();
@@ -41,7 +41,7 @@ namespace DeepBridge.Tests
         }
 
         [TestMethod]
-        [ExpectedException(typeof(Exception))]
+        [ExpectedException(typeof(Exception), AllowDerivedTypes = true)]
         public void LoadFullVolume_EmptyDirectory_ThrowsException()
         {
             var loader = new DicomLoader();

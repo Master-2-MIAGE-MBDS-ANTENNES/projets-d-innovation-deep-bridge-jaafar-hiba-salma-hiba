@@ -1,17 +1,13 @@
 {
   "PatientID": "1359723314",
+  "source_study_name": "SF103E8_10.241.3.232_20210118174910223_CT",
+  "generated_report_file": "Report_1359723314_20260801_104658.json",
   "GeneratedAt": "2026-08-01T10:46:58.5438304+01:00",
   "UsedAIPipeline": false,
   "SliceThicknessMm": 0.625,
   "PixelSpacingMm": 0.408203,
   "StenosisFindings": [
-    {
-      "Side": "Left",
-      "StenosisPercent": 92.64705580600716,
-      "MinimumDiameterMm": 1.3810838369410012,
-      "ReferenceDiameterMm": 18.78273247428303,
-      "Grade": "Severe"
-    },
+   
     {
       "Side": "Left",
       "StenosisPercent": 95.53241944161566,

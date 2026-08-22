@@ -1,3 +1,4 @@
+
 using System;
 using System.IO;
 using System.Linq;
@@ -186,13 +187,19 @@ namespace DeepBridge
             for (int index = 1; index < lines.Count; index++)
             {
                 string[] fields = lines[index].Split(',');
-                if (fields.Length >= 9 && string.Equals(fields[0], patientId, StringComparison.OrdinalIgnoreCase))
+                if (fields.Length >= 9)
                 {
-                    fields[7] = EscapeCsv(sourceFile);
-                    fields[8] = decision;
-                    lines[index] = string.Join(",", fields);
-                    updated = true;
-                    break;
+                    bool matchId = string.Equals(fields[0], patientId, StringComparison.OrdinalIgnoreCase);
+                    bool matchSource = !string.IsNullOrWhiteSpace(sourceFile) && string.Equals(fields[7], sourceFile, StringComparison.OrdinalIgnoreCase);
+                    if (matchId || matchSource)
+                    {
+                        fields[0] = EscapeCsv(patientId);
+                        fields[7] = EscapeCsv(sourceFile);
+                        fields[8] = decision;
+                        lines[index] = string.Join(",", fields);
+                        updated = true;
+                        break;
+                    }
                 }
             }
 
@@ -202,6 +209,26 @@ namespace DeepBridge
             }
 
             File.WriteAllLines(csvPath, lines);
+
+            // Synchronisation automatique avec BaseCarotide pour enrichir avec les données cliniques réelles (âge, sexe, etc.)
+            try
+            {
+                string scriptPath = Path.Combine(projectRoot, "scripts", "sync_reports_clinical.py");
+                if (File.Exists(scriptPath))
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "python",
+                        Arguments = $"\"{scriptPath}\"",
+                        WorkingDirectory = projectRoot,
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                }
+            }
+            catch { /* synchronisation non bloquante */ }
+
             return $"✅ Données cliniques actualisées : {csvPath}";
         }
 
