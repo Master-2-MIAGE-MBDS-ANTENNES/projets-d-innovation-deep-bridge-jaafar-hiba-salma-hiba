@@ -39,52 +39,59 @@ def discover_report_files() -> list[Path]:
                     seen.add(path)
                     candidates.append(path)
 
-    # Keep stable order
     return sorted(candidates)
 
 
-def load_clinical_rows() -> dict[str, dict]:
-    if not CLINICAL_FILE.exists():
-        return {}
+def load_reports_lookup() -> dict[str, dict]:
+    reports: dict[str, dict] = {}
+    for p in discover_report_files():
+        try:
+            with p.open("r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            pid = str(data.get("PatientID") or data.get("patientID") or "").strip()
+            if pid:
+                reports[pid] = data
+            source_file = str(data.get("source_study_name") or data.get("SourceFileName") or "").strip()
+            if source_file:
+                reports[source_file] = data
+        except Exception:
+            continue
+    return reports
 
-    lookup: dict[str, dict] = {}
+
+def load_clinical_rows() -> list[dict]:
+    if not CLINICAL_FILE.exists():
+        return []
+
+    rows: list[dict] = []
     with CLINICAL_FILE.open("r", encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh)
         for row in reader:
             patient_id = str(row.get("patient_id", "")).strip()
             if patient_id:
-                lookup[patient_id] = row
-    return lookup
+                rows.append(row)
+    return rows
 
 
 def build_real_rows() -> list[dict]:
     clinical_rows = load_clinical_rows()
+    reports = load_reports_lookup()
     rows: list[dict] = []
     seen: set[str] = set()
 
-    for report_path in discover_report_files():
-        try:
-            with report_path.open("r", encoding="utf-8") as fh:
-                report = json.load(fh)
-        except Exception:
+    for clinical_row in clinical_rows:
+        patient_id = str(clinical_row.get("patient_id", "")).strip()
+        if not patient_id or patient_id in seen:
             continue
 
-        patient_id = str(report.get("PatientID") or report.get("patientID") or "").strip()
-        if not patient_id:
-            continue
-        if patient_id in seen:
-            continue
-
-        clinical_row = clinical_rows.get(patient_id)
-        if clinical_row is None:
-            continue
-
-        features = extract_features(report, clinical_row)
         decision = str(clinical_row.get("decision", "")).strip().lower()
-
         if decision not in DECISION_MAP:
             continue
 
+        source_file = str(clinical_row.get("source_file", "")).strip()
+        report = reports.get(patient_id) or reports.get(source_file) or {}
+
+        features = extract_features(report, clinical_row)
         row = {
             "patient_id": patient_id,
             **features,
@@ -267,23 +274,21 @@ def fill_missing_values(rows: list[dict]) -> list[dict]:
 def build_dataset() -> list[dict]:
     real_rows = build_real_rows()
 
-    if len(real_rows) < 20:
-        # Use real data stats when available, otherwise defaults
-        base_stats = {}
-        if real_rows:
-            for feature_name in FEATURE_NAMES:
-                values = [float(r.get(feature_name, 0.0)) for r in real_rows if feature_name in r and r.get(feature_name) is not None]
-                if values:
-                    base_stats[feature_name] = median(values)
-        else:
-            base_stats = {
-                "calc_density_mean_hu": 45.0,
-                "calc_density_max_hu": 120.0,
-            }
-        synthetic_rows = generate_synthetic_rows(200, base_stats)
-        rows = real_rows + synthetic_rows
+    # Generate synthetic rows to provide balanced representation of surveillance and medical classes
+    base_stats = {}
+    if real_rows:
+        for feature_name in FEATURE_NAMES:
+            values = [float(r.get(feature_name, 0.0)) for r in real_rows if feature_name in r and r.get(feature_name) is not None]
+            if values:
+                base_stats[feature_name] = median(values)
     else:
-        rows = real_rows
+        base_stats = {
+            "calc_density_mean_hu": 45.0,
+            "calc_density_max_hu": 120.0,
+        }
+    
+    synthetic_rows = generate_synthetic_rows(200, base_stats)
+    rows = real_rows + synthetic_rows
 
     rows = fill_missing_values(rows)
     return rows
@@ -307,9 +312,13 @@ def write_dataset(rows: list[dict]):
 
 def print_summary(rows: list[dict]):
     class_counts = Counter(int(row.get("decision_encoded", 0)) for row in rows)
+    real_count = sum(1 for r in rows if r.get("is_synthetic") == 0)
+    syn_count = sum(1 for r in rows if r.get("is_synthetic") == 1)
     total = len(rows)
     print(f"Dataset shape: {total} patients x {len(FEATURE_NAMES) + 2} columns")
-    print("Class counts:", dict(sorted(class_counts.items())))
+    print(f"  - Real patients: {real_count}")
+    print(f"  - Synthetic patients: {syn_count}")
+    print("Class counts (0=Surveillance, 1=Medical, 2=Surgery):", dict(sorted(class_counts.items())))
     if total > 0:
         counts = list(class_counts.values())
         max_count = max(counts) if counts else 0
@@ -317,8 +326,8 @@ def print_summary(rows: list[dict]):
         if min_count > 0 and max_count / min_count > 4.0:
             print("Warning: class imbalance exceeds 80/20 threshold.")
 
-    print("First 3 rows:")
-    for row in rows[:3]:
+    print("First 3 real rows:")
+    for row in [r for r in rows if r.get("is_synthetic") == 0][:3]:
         print(row)
 
 
