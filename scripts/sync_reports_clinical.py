@@ -11,6 +11,7 @@ Rule:
 """
 
 import os
+import sys
 import glob
 import json
 import csv
@@ -245,6 +246,16 @@ def sync_clinical_decisions():
             writer.writerow(clean_row)
 
     print(f"\n[DONE] Successfully saved {len(unique_rows)} unique rows to {CSV_PATH} with zero duplicates!")
+
+    # Auto-rebuild training_dataset.csv
+    try:
+        import subprocess
+        prep_script = ROOT / "scripts" / "prepare_dataset.py"
+        if prep_script.exists():
+            subprocess.run([sys.executable, str(prep_script)], cwd=str(ROOT), check=True)
+            print("[AUTO-SYNC] Successfully updated data/training_dataset.csv!")
+    except Exception as ex:
+        print(f"[WARN] Could not auto-update training_dataset.csv: {ex}")
 
 
 if __name__ == '__main__':
