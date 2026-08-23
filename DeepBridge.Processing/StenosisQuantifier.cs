@@ -22,6 +22,14 @@ namespace DeepBridge.Processing
         public double MinimumDiameterMm { get; set; }
         public double ReferenceDiameterMm { get; set; }
         public StenosisGrade Grade { get; set; }
+
+        // Caractérisation avancée de la plaque
+        public double CalcifiedVolumeMm3 { get; set; }
+        public double SoftPlaqueVolumeMm3 { get; set; }
+        public double FibrousVolumeMm3 { get; set; }
+        public double TotalPlaqueVolumeMm3 { get; set; }
+        public double MeanPlaqueHu { get; set; }
+        public double MaxPlaqueHu { get; set; }
     }
 
     public class StenosisQuantifier
@@ -46,6 +54,9 @@ namespace DeepBridge.Processing
                 rawResults.Add(result);
             }
 
+            // 3. Calculer les biomarqueurs de plaque pour chaque côté (Gauche / Droite)
+            ComputePlaqueMetrics(plaqueMask, volume, rawResults);
+
             // Exactly one Left and one Right (clinically canonical)
             var finalResults = new List<StenosisResult>();
 
@@ -59,6 +70,81 @@ namespace DeepBridge.Processing
             finalResults.Add(right);
 
             return finalResults;
+        }
+
+        private void ComputePlaqueMetrics(float[,,] plaqueMask, DicomVolume volume, List<StenosisResult> results)
+        {
+            if (plaqueMask == null || volume?.VoxelData == null) return;
+
+            int D = plaqueMask.GetLength(0);
+            int H = plaqueMask.GetLength(1);
+            int W = plaqueMask.GetLength(2);
+
+            double sliceThick = volume.SliceThickness > 0 ? volume.SliceThickness : 1.0;
+            double pixelSpacing = volume.PixelSpacing > 0 ? volume.PixelSpacing : 1.0;
+            double voxelVol = sliceThick * pixelSpacing * pixelSpacing;
+
+            int leftCalc = 0, leftSoft = 0, leftFib = 0;
+            double leftSumHu = 0, leftMaxHu = 0;
+
+            int rightCalc = 0, rightSoft = 0, rightFib = 0;
+            double rightSumHu = 0, rightMaxHu = 0;
+
+            for (int z = 0; z < D; z++)
+            {
+                for (int y = 0; y < H; y++)
+                {
+                    for (int x = 0; x < W; x++)
+                    {
+                        if (plaqueMask[z, y, x] > 0.5f)
+                        {
+                            float hu = volume.VoxelData[z, y, x];
+                            bool isLeft = x >= (W / 2.0); // convention radiologique
+
+                            if (isLeft)
+                            {
+                                if (hu > leftMaxHu) leftMaxHu = hu;
+                                leftSumHu += hu;
+                                if (hu > 130f) leftCalc++;
+                                else if (hu >= 50f) leftFib++;
+                                else leftSoft++;
+                            }
+                            else
+                            {
+                                if (hu > rightMaxHu) rightMaxHu = hu;
+                                rightSumHu += hu;
+                                if (hu > 130f) rightCalc++;
+                                else if (hu >= 50f) rightFib++;
+                                else rightSoft++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            foreach (var r in results)
+            {
+                if (r.Side == "Left")
+                {
+                    int total = leftCalc + leftSoft + leftFib;
+                    r.CalcifiedVolumeMm3 = leftCalc * voxelVol;
+                    r.SoftPlaqueVolumeMm3 = leftSoft * voxelVol;
+                    r.FibrousVolumeMm3 = leftFib * voxelVol;
+                    r.TotalPlaqueVolumeMm3 = total * voxelVol;
+                    r.MeanPlaqueHu = total > 0 ? (leftSumHu / total) : 0;
+                    r.MaxPlaqueHu = leftMaxHu;
+                }
+                else if (r.Side == "Right")
+                {
+                    int total = rightCalc + rightSoft + rightFib;
+                    r.CalcifiedVolumeMm3 = rightCalc * voxelVol;
+                    r.SoftPlaqueVolumeMm3 = rightSoft * voxelVol;
+                    r.FibrousVolumeMm3 = rightFib * voxelVol;
+                    r.TotalPlaqueVolumeMm3 = total * voxelVol;
+                    r.MeanPlaqueHu = total > 0 ? (rightSumHu / total) : 0;
+                    r.MaxPlaqueHu = rightMaxHu;
+                }
+            }
         }
 
         private StenosisGrade GetGrade(double stenosisPercent)

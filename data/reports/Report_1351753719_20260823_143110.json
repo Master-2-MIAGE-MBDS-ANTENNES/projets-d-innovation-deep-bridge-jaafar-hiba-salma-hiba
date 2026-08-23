@@ -1,0 +1,58 @@
+{
+  "PatientID": "1351753719",
+  "source_study_name": "SF103E8_10.241.3.232_20210127140606233_CT",
+  "generated_report_file": "Report_1351753719_20260823_143110.json",
+  "GeneratedAt": "2026-08-23T14:31:10.9304793+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.3,
+  "PixelSpacingMm": 0.568359,
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "StenosisPercent": 84.47602776896372,
+      "MinimumDiameterMm": 1.3018773799516972,
+      "ReferenceDiameterMm": 8.386238783324549,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 167.1,
+      "SoftPlaqueVolumeMm3": 101.4,
+      "FibrousVolumeMm3": 76.0,
+      "TotalPlaqueVolumeMm3": 344.5,
+      "MeanPlaqueHu": 371.2,
+      "MaxPlaqueHu": 787.9
+    },
+    {
+      "Side": "Right",
+      "StenosisPercent": 74.56582883943113,
+      "MinimumDiameterMm": 3.846956075834491,
+      "ReferenceDiameterMm": 15.12514817781249,
+      "Grade": "Moderate",
+      "CalcifiedVolumeMm3": 149.2,
+      "SoftPlaqueVolumeMm3": 89.5,
+      "FibrousVolumeMm3": 67.1,
+      "TotalPlaqueVolumeMm3": 305.8,
+      "MeanPlaqueHu": 346.4,
+      "MaxPlaqueHu": 748.3
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision.",
+  "ClinicalProfile": {
+    "Age": 59,
+    "Sex": "F",
+    "IsSymptomatic": false,
+    "Hypertension": false,
+    "Diabetes": false,
+    "Smoking": false,
+    "CalculatedRiskScore": "Low"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 335.4,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 14.8,
+    "SliceThicknessMm": 0.3,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  }
+}

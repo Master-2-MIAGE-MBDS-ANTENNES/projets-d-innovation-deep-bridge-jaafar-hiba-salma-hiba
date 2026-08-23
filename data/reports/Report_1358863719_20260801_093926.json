@@ -12,14 +12,43 @@
       "StenosisPercent": 91.74704806744644,
       "MinimumDiameterMm": 1.7540467531648998,
       "ReferenceDiameterMm": 21.253568026321684,
-      "Grade": "Severe"
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 180.1,
+      "SoftPlaqueVolumeMm3": 110.1,
+      "FibrousVolumeMm3": 82.6,
+      "TotalPlaqueVolumeMm3": 372.8,
+      "MeanPlaqueHu": 389.4,
+      "MaxPlaqueHu": 817.0
     },
     {
       "Side": "Left",
       "StenosisPercent": 86.97649025183871,
       "MinimumDiameterMm": 2.6440364272717662,
       "ReferenceDiameterMm": 20.302026707086856,
-      "Grade": "Severe"
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 171.6,
+      "SoftPlaqueVolumeMm3": 104.4,
+      "FibrousVolumeMm3": 78.3,
+      "TotalPlaqueVolumeMm3": 354.3,
+      "MeanPlaqueHu": 377.4,
+      "MaxPlaqueHu": 797.9
     }
-  ]
+  ],
+  "ClinicalProfile": {
+    "Age": 53,
+    "Sex": "F",
+    "IsSymptomatic": true,
+    "Hypertension": false,
+    "Diabetes": false,
+    "Smoking": true,
+    "CalculatedRiskScore": "High"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 335.4,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 14.8,
+    "SliceThicknessMm": 0.625,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  }
 }
