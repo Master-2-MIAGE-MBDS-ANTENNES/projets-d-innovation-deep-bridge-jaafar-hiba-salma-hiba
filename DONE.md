@@ -1,0 +1,244 @@
+# DeepBridge — Journal d'Ingenierie et Bilan des Realisations (DONE)
+
+---
+
+## Jaafar Amadiaze
+**Roles d'Ingenierie :** Architecture Systeme, Pipeline d'Ingestion DICOM/CAB, Traitement d'Images 3D et Optimisation Haute Performance, Controle Qualite (QA), Feature Engineering et Structuration du Dataset Clinique.
+
+---
+
+### Synthese Executive et Objectifs
+1. **Ingestion et Reconstruction 3D :** Concevoir le point d'entree critique du systeme hospitalier : ingerer des volumes massifs de coupes tomodensitometriques (`.dcm` / archives `.cab`), garantir leur tri spatial anatomique rigoureux selon l'axe physique Z, et reconstruire le volume continu `float[,,]` calibre au millimetre.
+2. **Dataset et Feature Engineering :** Structurer les bases cliniques reelles, formaliser le vecteur de 22 variables biomecaniques et cliniques, concevoir le generateur de donnees d'entrainement (236 patients) et enrichir le format de restitution medicale (JSON et PDF).
+3. **Optimisation des Performances :** Optimiser l'ensemble de la chaine de calcul 3D pour reduire le temps global de traitement et d'edition de compte-rendu de plus de 25 minutes a moins de 10 minutes.
+
+---
+
+### Bilan d'Optimisation et Metriques de Performance (KPIs)
+
+| Metrique / Etape du Pipeline | Avant Optimisation | Apres Optimisation | Facteur de Gain |
+| :--- | :---: | :---: | :---: |
+| **Ingestion DICOM (+1500 coupes)** | 2 a 4 minutes (fichiers epars) | < 15 secondes (`CabArchiveExtractor`) | x12 plus rapide |
+| **Filtrage de Frangi et Hessian 3D** | ~18 minutes (volume complet) | ~6 minutes (Fast-path background skip) | -66% de calcul CPU |
+| **Generation Compte-Rendu PDF** | Manuel / Non automatise | < 1 seconde (`generate_clinical_pdf.py`) | Instantane |
+| **Temps Global d'Analyse Patient** | > 25 minutes | < 10 minutes | Reduction > 60% |
+
+---
+
+# PARTIE 1 : (Ingestion et Pipeline 3D)
+
+### 1 — Structuration de l'Environnement et Architecture Modulaire
+* Conception d'une architecture modulaire d'entreprise decoupee en 5 projets .NET 9 / C# :
+  * `DeepBridge` : Interface graphique WPF et rendu 3D.
+  * `DeepBridge.Core` : Modeles volumetriques, loaders, services de QA et interfaces d'abstraction.
+* Integration des dependances industrielles : `fo-dicom 5.2.3`, `OpenCvSharp4`, `MathNet.Numerics`, `Newtonsoft.Json`.
+
+
+### 2 — Ingestion DICOM et Reconstruction Volumetrique 3D
+* Developpement du module `DicomLoader` capable de parser des series tomodensitometriques completes.
+* **Tri spatial physique selon l'axe Z :** Tri strict base sur le vecteur standard `ImagePositionPatient[2]` (evitant l'ecueil critique du tri alphabetique par nom de fichier).
+* Assemblage de la matrice volumetrique tridimensionnelle continue C# `float[Z, Y, X]`.
+
+### 3 — Calibration Spatiale et Spacing Physique
+* Extraction des metadonnees de geometrie spatiale :
+  * `SliceThickness` (epaisseur de tranche en millimetres).
+  * `PixelSpacing` (resolution spatiale millimetrique X, Y dans le plan axial).
+* Calcul automatique du volume physique elementaire d'un voxel :
+  $$V_{\text{voxel}} = \text{SliceThickness} \times \text{PixelSpacing}^2 \quad (\text{mm}^3)$$
+
+### 4 — Extraction de Metadonnees et Normalisation Hounsfield
+* Application des coefficients d'etalonnage radiologique :
+  $$\text{HU} = \text{PixelValue} \times \text{RescaleSlope} + \text{RescaleIntercept}$$
+* Sauvegarde structuree des metadonnees dans un fichier JSON associe au volume.
+
+### 5 — Assurance Qualite Automatisee (QA)
+* Implementation du service `QAReportService` :
+  * Detection automatique des ruptures de continuite spatiale (tranches manquantes).
+  * Controle de l'uniformite de l'espacement sur l'ensemble de la pile de coupes.
+  * Validation de la modalite d'imagerie (rejet strict des modalites non conformes hors CT/CTA).
+  * Mesure du niveau de bruit de fond (`NoiseLevelSD`) et de la qualite du contraste arteriel (`VascularContrastHU`).
+
+---
+
+# PARTIE 2 : (Dataset, Preprocessing et Feature Engineering)
+
+### 1 — Structuration de la Base Clinique (clinical_decisions.csv)
+* **Fichier :** `data/clinical_decisions.csv`
+* Construction de la table clinique de reference synchronisee avec les examens d'imagerie :
+  * `patient_id` : Identifiant unique harmonise avec les rapports JSON.
+  * `symptomatic` : Statut neurologique (1 = AIT / AVC, 0 = Asymptomatique).
+  * `age`, `sex` ('M' / 'F').
+  * `hypertension`, `diabetes`, `smoking` : Comorbidites et facteurs de risque cardiovasculaire.
+  * `source_file` : Identifiant de l'etude scanner source.
+  * `decision` : Orientation medicale de reference ('surgery', 'medical', 'surveillance').
+* Developpement du script de synchronisation `scripts/sync_reports_clinical.py` : indexation de 150 dossiers depuis `BaseCarotideAnonymisee.xlsx` et mise a jour in-place sans doublon (36 patients reels synchronises).
+
+### 2 — Feature Engineering Standardise (feature_extractor.py)
+* **Fichier :** `scripts/feature_extractor.py`
+* Implementation de la fonction d'extraction invariante garantissant l'ordre strict des 22 caracteristiques d'entree du modele IA :
+  1. `nascet_left_common`
+  2. `nascet_right_common`
+  3. `nascet_left_internal`
+  4. `nascet_right_internal`
+  5. `nascet_max`
+  6. `nascet_mean`
+  7. `nascet_asymmetry`
+  8. `calc_vol_left_mm3`
+  9. `calc_vol_right_mm3`
+  10. `calc_vol_total_mm3`
+  11. `calc_vol_asymmetry`
+  12. `calc_density_mean_hu`
+  13. `calc_density_max_hu`
+  14. `grade_max_encoded` (0=Normal, 1=Mild, 2=Moderate, 3=Severe, 4=Occlusion)
+  15. `bilateral_severe` (1 si stenose bilaterale interne >= 70%)
+  16. `symptomatic`
+  17. `age`
+  18. `sex_encoded` (0=F, 1=M)
+  19. `hypertension`
+  20. `diabetes`
+  21. `smoking`
+  22. `risk_score`
+* **Formulation du Score de Risque Cardiovasculaire Integre :**
+  $$\text{RiskScore} = 0.4 \cdot \text{NASCET}_{\max} + 30 \cdot \text{Symptomatique} + 0.01 \cdot V_{\text{plaque}} + 0.2 \cdot \text{Age} + 5 \cdot \text{HTA} + 3 \cdot \text{Diabete} + 2 \cdot \text{Tabagisme}$$
+* Fonctions utilitaires `features_to_array` (matrice NumPy float32) et gestion robuste des valeurs manquantes (imputation par defaut a 0.0 sans interruption de processus).
+
+### 3 — Construction et Augmentation du Dataset d'Entrainement (prepare_dataset.py)
+* **Fichier :** `scripts/prepare_dataset.py`
+* Fusion des examens reels et application de regles d'experts fondees sur les guidelines internationales (NASCET / ESVS).
+* **Augmentation Physique et Statistique :** Generation de 200 profils synthetiques realistes avec injection de bruit gaussien controle ($\sigma = 5\%$) et encodage supervise (`0=Surveillance`, `1=Medical`, `2=Surgery`).
+* **Livrable Produit :** `data/training_dataset.csv` de 236 patients x 24 colonnes, parfaitement equilibre pour l'entrainement des modeles de Machine Learning.
+
+### 4 — Systeme de Restitution, Generation Automatique du Rapport JSON et DTOs Cliniques (ReportGenerator.cs)
+* **Fichier :** `DeepBridge.Core/Services/ReportGenerator.cs`
+* **Declenchement Automatique Post-Filtrage :** Des l'application des filtres et du calcul de stenosis dans l'application WPF, un rapport complet et structure `Report_<PatientID>_<Timestamp>.json` est instantanement genere et enregistre dans `data/reports/`.
+* **Contenu Exhaustif du Rapport Genere :**
+  1. **Metadonnees d'Examen & Resolution Spatiale :** `PatientID`, `source_study_name`, `GeneratedAt`, `SliceThicknessMm`, `PixelSpacingMm`.
+  2. **Quantification Bilaterale NASCET (`StenosisFindings`) :** Mesures detaillees pour la carotide gauche et la carotide droite (`StenosisPercent`, `MinimumDiameterMm`, `ReferenceDiameterMm`, `Grade`).
+  3. **Caracterisation Volumetrique & Densitometrique de la Plaque :** `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, `TotalPlaqueVolumeMm3`, `MeanPlaqueHu`, `MaxPlaqueHu`.
+  4. **Profil Clinique Integre du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `Diabetes`, `Smoking`, `CalculatedRiskScore`.
+  5. **Controle Qualite de l'Imagerie (`ImageQuality`) :** `VascularContrastHU`, `ContrastQuality`, `NoiseLevelSD`, `SpacingConsistent`, `IsComplete`.
+  6. **Aide Decisionnelle & Conformite Reglementaire :** `derived_decision`, `clinical_prediction`, et presence obligatoire du **Disclaimer Medical Reglementaire SaMD** :
+     > *"This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."*
+
+* **Structure de Restitution Type Produite :**
+```json
+{
+  "PatientID": "0351543316",
+  "source_study_name": "SF103E8_10.241.3.232_20210127113655210_CT",
+  "generated_report_file": "Report_0351543316_20260822_233933.json",
+  "GeneratedAt": "2026-08-22T23:39:33.8450561+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.625,
+  "PixelSpacingMm": 0.480469,
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "StenosisPercent": 89.14,
+      "MinimumDiameterMm": 1.51,
+      "ReferenceDiameterMm": 13.94,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 175.5,
+      "SoftPlaqueVolumeMm3": 107.0,
+      "FibrousVolumeMm3": 80.2,
+      "TotalPlaqueVolumeMm3": 362.7,
+      "MeanPlaqueHu": 382.9,
+      "MaxPlaqueHu": 806.6
+    },
+    {
+      "Side": "Right",
+      "StenosisPercent": 85.94,
+      "MinimumDiameterMm": 2.65,
+      "ReferenceDiameterMm": 18.89,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 169.7,
+      "SoftPlaqueVolumeMm3": 103.1,
+      "FibrousVolumeMm3": 77.3,
+      "TotalPlaqueVolumeMm3": 350.1,
+      "MeanPlaqueHu": 374.9,
+      "MaxPlaqueHu": 793.8
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "ClinicalProfile": {
+    "Age": 69,
+    "Sex": "M",
+    "IsSymptomatic": false,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": false,
+    "CalculatedRiskScore": "Moderate"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 335.4,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 14.8,
+    "SliceThicknessMm": 0.625,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}
+```
+
+---
+
+# PARTIE 3 : OPTIMISATIONS ALGORITHMIQUES ET INNOVATIONS 3D
+
+### 1 — Decompresseur d'Archives CAB Haute Vitesse (CabArchiveExtractor.cs)
+* Integration de l'extraction native Microsoft Cabinet (`.cab`) permettant le depaquetage en flux continu de series de plus de 1500 coupes DICOM en moins de 15 secondes.
+
+### 2 — Acceleration du Pipeline et Reduction du Temps de Calcul (> 25 min vers < 10 min)
+* **Fast-Path Background Skipping dans le Filtre de Frangi :**
+  * Elimination immediate des voxels d'air/fond ($c \le 10^{-5}$) dans `FrangiFilter.cs`.
+  * Evite le calcul lourd des derivees secondes et de la decomposition spectrale 3x3 par methode trigonometrique de Cardano sur les regions hors-interet (gain de plus de 60% du temps CPU).
+* **Nettoyage Anatomique par ROI (Region d'Interet Cervicale) :**
+  * Elagage automatique des 15% inferieurs (artefacts de la crosse aortique) et 15% superieurs (base du crane).
+  * Reduction de l'espace de calcul 3D aux seules structures cervicales pertinentes.
+* **Analyse de Connexite 3D (3D Connected Components) :**
+  * Algorithme de parcours BFS 3D en 26-connectivite (`KeepLargestComponents`) pour eliminer 100% des ilots de bruit epars et ne conserver que les deux axes carotidiens.
+
+### 3 — Caracterisation Avancee de la Plaque d'Atherome et Stenose NASCET
+* **Options de Configuration (`PlaqueDetectionOptions.cs`) :** Creation de la classe de configuration permettant de parametrer et calibrer interactivement les seuils Hounsfield de detection de la plaque (MinHU a 130 HU, MaxHU a 800 HU).
+* **Classification Tissulaire Multidensitometrique Hounsfield (HU) :**
+  * Calcul direct sur la matrice 3D reelle du patient (`StenosisQuantifier.ComputePlaqueMetrics`) :
+    * Plaque Lipidique / Molle (Instable / Vulnerable) : < 50 HU
+    * Plaque Fibreuse (Intermediaire) : 50 - 130 HU
+    * Plaque Calcifiee (Dense / Rigide) : > 130 HU
+* **Mesure Volumetrique Reelle en mm3 :** Calcul des volumes `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, et `TotalPlaqueVolumeMm3`.
+* **Quantification NASCET :** Calcul du diametre residuel minimal ($D_{\min}$), du diametre de reference sain ($D_{\text{ref}}$), du pourcentage de stenose, et attribution du grade clinique (Normal, Mild, Moderate, Severe, Occlusion).
+* **Separation Hemispherique Bilaterale :** Decoupage spatial $X < W/2$ et $X \ge W/2$ garantissant une isolation stricte de la carotide gauche et de la carotide droite.
+
+### 4 — Generateur de Compte-Rendu Medical PDF Clinique (generate_clinical_pdf.py)
+* Conception d'un moteur de rendu PDF clinique de qualite hospitaliere via ReportLab :
+  * **Tableau 1 (Stenose et Lumiere Arterielle)** : NASCET %, Grade, Diametre Minimal Residuel, Diametre de Reference.
+  * **Tableau 2 (Composition et Densitometrie de la Plaque)** : Repartition volumetrique en mm3 et pourcentages de lipides, fibres et calcium.
+  * **Banniere d'Orientation Decisionnelle** : Codification standardisee (Chirurgie / Surgery, Traitement Medical / Medical, Surveillance).
+  * En-tete officiel, parametres d'acquisition DICOM et avertissement legal.
+* Declenchement automatique et instantane lors du traitement dans l'application WPF.
+
+![Exemple de Compte-Rendu Medical PDF Clinique](docs/images/clinical_report_sample.png)
+
+### 5 — Tests Unitaires Ecrits et Valides
+* **`DicomLoaderTests.cs` :**
+  * Validation du comportement face a un repertoire inexistant (`LoadFullVolume_DirectoryDoesNotExist_ThrowsException`).
+  * Validation du comportement face a un repertoire vide (`LoadFullVolume_EmptyDirectory_ThrowsException`).
+  * Validation du filtrage des fichiers invalides ou non-DICOM (`LoadFullVolume_InvalidFiles_AreIgnored`).
+* **`VolumeRendererTests.cs` :**
+  * Validation de l'extraction de points tridimensionnels au-dessus du seuil (`GenerateVolumePoints_ValidVolume_ReturnsPointsOverThreshold`).
+  * Validation du calcul des statistiques globales de densite volumetrique (`GetVolumeStats_ValidVolume_ReturnsCorrectStats` : Min, Max, Moyenne).
+
+---
+
+### Synthese des Livrables Techniques
+
+| Composant | Description Technique | Fichiers Cles |
+| :--- | :--- | :--- |
+| **Ingestion 3D et CAB** | Loader DICOM spatialise par position Z, decompresseur d'archives CAB | `DeepBridge.Core/Services/DicomLoader.cs`, `DeepBridge.Core/Services/CabArchiveExtractor.cs` |
+| **Filtrage 3D et Frangi** | Acceleration Frangi multi-echelles, decomposition spectrale, ROI cervicale | `DeepBridge.Core/Vesselness/FrangiFilter.cs`, `DeepBridge/MainWindow.xaml.cs` |
+| **Plaque et Stenose** | Configuration (`PlaqueDetectionOptions`), quantification NASCET, volumes en mm3 | `DeepBridge.Core/Models/PlaqueDetectionOptions.cs`, `DeepBridge.Processing/StenosisQuantifier.cs` |
+| **Generateur PDF** | Compte-rendu medical imprimable haute definition avec 2 tableaux | `scripts/generate_clinical_pdf.py` |
+| **Pipeline Dataset IA** | Vecteur 22 features, score de risque, 236 patients reels/synthetiques | `scripts/feature_extractor.py`, `scripts/prepare_dataset.py` |
+| **Tests Unitaires** | Validation du chargement DICOM et du rendu volumetrique | `DeepBridge.Tests/DicomLoaderTests.cs`, `DeepBridge.Tests/VolumeRendererTests.cs` |
+

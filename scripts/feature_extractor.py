@@ -150,9 +150,14 @@ def _record_text(record: dict) -> str:
 
 
 def _find_record_by_keywords(json_report: dict, side_keywords: list[str], segment_keywords: list[str]) -> dict:
-    for item in _extract_candidates(json_report):
+    candidates = _extract_candidates(json_report)
+    for item in candidates:
         text = _record_text(item)
         if all(keyword in text for keyword in side_keywords) and all(keyword in text for keyword in segment_keywords):
+            return item
+    for item in candidates:
+        text = _record_text(item)
+        if all(keyword in text for keyword in side_keywords):
             return item
     return {}
 
@@ -245,6 +250,10 @@ def _extract_volume_mm3(record: dict) -> float:
         return 0.0
 
     for key in [
+        "CalcifiedVolumeMm3",
+        "calcified_volume_mm3",
+        "TotalPlaqueVolumeMm3",
+        "total_plaque_volume_mm3",
         "VolumeMm3",
         "volume_mm3",
         "VolumeMm",
@@ -266,6 +275,8 @@ def _extract_density(record: dict, density_kind: str) -> float:
         return 0.0
     if density_kind == "mean":
         keys = [
+            "MeanPlaqueHu",
+            "mean_plaque_hu",
             "DensityMeanHu",
             "density_mean_hu",
             "MeanDensityHu",
@@ -277,6 +288,8 @@ def _extract_density(record: dict, density_kind: str) -> float:
         ]
     else:
         keys = [
+            "MaxPlaqueHu",
+            "max_plaque_hu",
             "DensityMaxHu",
             "density_max_hu",
             "MaxDensityHu",
