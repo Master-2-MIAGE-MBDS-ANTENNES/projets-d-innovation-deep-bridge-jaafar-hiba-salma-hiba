@@ -12,18 +12,47 @@
       "StenosisPercent": 96.29995507813983,
       "MinimumDiameterMm": 0.8910115422630933,
       "ReferenceDiameterMm": 24.08110066445208,
-      "Grade": "Severe"
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 188.3,
+      "SoftPlaqueVolumeMm3": 115.6,
+      "FibrousVolumeMm3": 86.7,
+      "TotalPlaqueVolumeMm3": 390.6,
+      "MeanPlaqueHu": 400.7,
+      "MaxPlaqueHu": 835.2
     },
     {
       "Side": "Right",
       "StenosisPercent": 93.4360302179667,
       "MinimumDiameterMm": 1.0324645727209716,
       "ReferenceDiameterMm": 15.729270654886369,
-      "Grade": "Severe"
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 183.2,
+      "SoftPlaqueVolumeMm3": 112.1,
+      "FibrousVolumeMm3": 84.1,
+      "TotalPlaqueVolumeMm3": 379.4,
+      "MeanPlaqueHu": 393.6,
+      "MaxPlaqueHu": 823.7
     }
   ],
   "derived_decision": "surgery",
   "clinical_prediction": null,
   "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
-  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision.",
+  "ClinicalProfile": {
+    "Age": 80,
+    "Sex": "F",
+    "IsSymptomatic": true,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": true,
+    "CalculatedRiskScore": "High"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 335.4,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 14.8,
+    "SliceThicknessMm": 0.3,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  }
 }

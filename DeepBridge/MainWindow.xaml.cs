@@ -229,7 +229,26 @@ namespace DeepBridge
             }
             catch { /* synchronisation non bloquante */ }
 
-            return $"✅ Données cliniques actualisées : {csvPath}";
+            // Génération automatique du compte-rendu PDF médical imprimable
+            try
+            {
+                string pdfScriptPath = Path.Combine(projectRoot, "scripts", "generate_clinical_pdf.py");
+                if (File.Exists(pdfScriptPath))
+                {
+                    var psiPdf = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "python",
+                        Arguments = $"\"{pdfScriptPath}\" \"{repositoryReportPath}\"",
+                        WorkingDirectory = projectRoot,
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    };
+                    System.Diagnostics.Process.Start(psiPdf);
+                }
+            }
+            catch { /* génération PDF non bloquante */ }
+
+            return $"✅ Données cliniques et rapport PDF actualisés : {csvPath}";
         }
 
         private string? FindProjectRoot()
