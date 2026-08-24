@@ -7,7 +7,7 @@ using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using DeepBridge.Core.Models;
-using DeepBridge.Core.Services; // ← ajoutez cette ligne
+using DeepBridge.Core.Services;
 
 namespace DeepBridge.AI
 {
@@ -154,8 +154,7 @@ namespace DeepBridge.AI
 
                 for (int i = 0; i < 22; i++)
                 {
-                    var prop = t.GetProperty(names[i], BindingFlags.Public | BindingFlags.Instance)
-                               ?? t.GetProperty(names[i], BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+                    var prop = FindPropertyForFeature(t, names[i]);
                     if (prop != null && prop.PropertyType == typeof(float))
                     {
                         fv[i] = (float)(prop.GetValue(input) ?? 0f);
@@ -179,52 +178,100 @@ namespace DeepBridge.AI
                     var first = labelOut.FirstOrDefault();
                     if (first != null)
                     {
-                        predictedClass = first.AsTensor<long>().First();
-                    }
-                }
-
-                // 2) probabilities
-                float p0 = 0f, p1 = 0f, p2 = 0f;
-                using (var probaOut = _session.Run(namedInputs, new[] { _outputProbaName }))
-                {
-                    var pv = probaOut.FirstOrDefault();
-                    if (pv != null)
-                    {
+                        // Some models return string labels, some return ints.
                         try
                         {
-                            var seq = pv.AsEnumerable<NamedOnnxValue>().ToList();
-                            if (seq.Count > 0)
-                            {
-                                var d = seq[0].AsDictionary<long, float>();
-                                d.TryGetValue(0L, out p0);
-                                d.TryGetValue(1L, out p1);
-                                d.TryGetValue(2L, out p2);
-                            }
+                            predictedClass = first.AsTensor<long>().First();
                         }
                         catch
                         {
                             try
                             {
-                                var dicts = pv.AsEnumerable<IDictionary<long, float>>().ToList();
-                                if (dicts.Count > 0)
+                                var s = first.AsTensor<string>().First();
+                                if (long.TryParse(s, out var l)) predictedClass = l;
+                                else
                                 {
-                                    var d = dicts[0];
-                                    d.TryGetValue(0L, out p0);
-                                    d.TryGetValue(1L, out p1);
-                                    d.TryGetValue(2L, out p2);
+                                    var map = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+                                    {
+                                        {"surveillance", 0},
+                                        {"medical", 1},
+                                        {"surgery", 2}
+                                    };
+                                    if (map.TryGetValue(s, out var val)) predictedClass = val;
                                 }
+                            }
+                            catch
+                            {
+                                predictedClass = 0;
+                            }
+                        }
+                    }
+                }
+
+                // 2) probabilities
+                float p0 = 0f, p1 = 0f, p2 = 0f;
+                try
+                {
+                    using (var probaOut = _session.Run(namedInputs, new[] { _outputProbaName }))
+                    {
+                        var pv = probaOut.FirstOrDefault();
+                        if (pv != null)
+                        {
+                            // Try several shapes / representations
+                            try
+                            {
+                                var flat = pv.AsTensor<float>().ToArray();
+                                if (flat.Length >= 3) { p0 = flat[0]; p1 = flat[1]; p2 = flat[2]; }
                             }
                             catch
                             {
                                 try
                                 {
-                                    var flat = pv.AsTensor<float>().ToArray();
-                                    if (flat.Length >= 3) { p0 = flat[0]; p1 = flat[1]; p2 = flat[2]; }
+                                    var seq = pv.AsEnumerable<NamedOnnxValue>().ToList();
+                                    if (seq.Count > 0)
+                                    {
+                                        // each entry may be a map
+                                        try
+                                        {
+                                            var d = seq[0].AsDictionary<long, float>();
+                                            d.TryGetValue(0L, out p0);
+                                            d.TryGetValue(1L, out p1);
+                                            d.TryGetValue(2L, out p2);
+                                        }
+                                        catch
+                                        {
+                                            var dicts = pv.AsEnumerable<IDictionary<long, float>>().ToList();
+                                            if (dicts.Count > 0)
+                                            {
+                                                var d = dicts[0];
+                                                d.TryGetValue(0L, out p0);
+                                                d.TryGetValue(1L, out p1);
+                                                d.TryGetValue(2L, out p2);
+                                            }
+                                        }
+                                    }
                                 }
-                                catch { }
+                                catch
+                                {
+                                    // ignore
+                                }
                             }
                         }
                     }
+                }
+                catch
+                {
+                    // ignore probability parsing errors
+                }
+
+                // If no probabilities were extracted, fallback -> assign probability 1.0 to predicted class
+                float probSum = p0 + p1 + p2;
+                if (probSum <= 1e-6f)
+                {
+                    p0 = p1 = p2 = 0f;
+                    if (predictedClass == 0) p0 = 1f;
+                    else if (predictedClass == 1) p1 = 1f;
+                    else p2 = 1f;
                 }
 
                 float confidence = Math.Max(p0, Math.Max(p1, p2));
@@ -246,7 +293,7 @@ namespace DeepBridge.AI
                 if (nascetMax >= 70f) factors.Add($"Severe stenosis ({nascetMax:F0}%)");
                 else if (nascetMax >= 50f) factors.Add($"Moderate stenosis ({nascetMax:F0}%)");
                 if (fv[15] > 0.5f) factors.Add("Symptomatic patient"); // Symptomatic index = 15 (0-based)
-                if (fv[10] > 200f) factors.Add($"High plaque volume ({fv[10]:F0} mm³)"); // CalcVolTotalMm3 index 10? ensure heuristic
+                if (fv[10] > 200f) factors.Add($"High plaque volume ({fv[10]:F0} mm³)");
 
                 if (factors.Count == 0) factors.Add("Low stenosis severity");
 
@@ -274,6 +321,51 @@ namespace DeepBridge.AI
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Attempts to map a metadata feature name (often snake_case e.g. "nascet_left_internal")
+        /// to a PropertyInfo in the ClinicalPredictorInput type. Several heuristics are used.
+        /// </summary>
+        private static PropertyInfo? FindPropertyForFeature(Type inputType, string featureName)
+        {
+            if (inputType == null || string.IsNullOrWhiteSpace(featureName))
+                return null;
+
+            // 1) direct property name
+            var prop = inputType.GetProperty(featureName, BindingFlags.Public | BindingFlags.Instance)
+                       ?? inputType.GetProperty(featureName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            if (prop != null) return prop;
+
+            // 2) snake_case -> PascalCase
+            string pascal = string.Concat(featureName.Split(new[] { '_', '-' }, StringSplitOptions.RemoveEmptyEntries)
+                                                    .Select(s => char.ToUpperInvariant(s[0]) + (s.Length > 1 ? s.Substring(1) : string.Empty)));
+            prop = inputType.GetProperty(pascal, BindingFlags.Public | BindingFlags.Instance)
+                   ?? inputType.GetProperty(pascal, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            if (prop != null) return prop;
+
+            // 3) correct common misspelling nascet -> nascent
+            if (featureName.IndexOf("nascet", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var corrected = featureName.Replace("nascet", "nascent", StringComparison.OrdinalIgnoreCase);
+                prop = inputType.GetProperty(corrected, BindingFlags.Public | BindingFlags.Instance)
+                       ?? inputType.GetProperty(corrected, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+                if (prop != null) return prop;
+
+                string pascalCorrected = string.Concat(corrected.Split(new[] { '_', '-' }, StringSplitOptions.RemoveEmptyEntries)
+                                                               .Select(s => char.ToUpperInvariant(s[0]) + (s.Length > 1 ? s.Substring(1) : string.Empty)));
+                prop = inputType.GetProperty(pascalCorrected, BindingFlags.Public | BindingFlags.Instance)
+                       ?? inputType.GetProperty(pascalCorrected, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+                if (prop != null) return prop;
+            }
+
+            // 4) last resort: remove underscores
+            var compact = featureName.Replace("_", string.Empty);
+            prop = inputType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(p => string.Equals(p.Name, compact, StringComparison.OrdinalIgnoreCase));
+            if (prop != null) return prop;
+
+            return null;
         }
 
         /// <summary>
@@ -378,6 +470,17 @@ namespace DeepBridge.AI
             };
         }
 
+        /// <summary>Releases native resources.</summary>
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _session?.Dispose();
+                _session = null;
+                _disposed = true;
+            }
+        }
+
         private void TryLoadMetadata()
         {
             try
@@ -409,7 +512,6 @@ namespace DeepBridge.AI
                 _featureNames = new();
             }
 
-            // If metadata lacks tensor names, provide sensible defaults (do not hardcode feature values).
             if (string.IsNullOrWhiteSpace(_inputTensorName)) _inputTensorName = "float_input";
             if (string.IsNullOrWhiteSpace(_outputLabelName)) _outputLabelName = "output_label";
             if (string.IsNullOrWhiteSpace(_outputProbaName)) _outputProbaName = "output_probability";
@@ -438,19 +540,7 @@ namespace DeepBridge.AI
             }
         }
 
-        /// <summary>Releases native resources.</summary>
-        public void Dispose()
-        {
-            if (!_disposed)
-            {
-                _session?.Dispose();
-                _session = null;
-                _disposed = true;
-            }
-        }
-
         // --- JSON helpers ---
-
         private static string? TryGetString(JsonElement el, params string[] keys)
         {
             foreach (var k in keys)
