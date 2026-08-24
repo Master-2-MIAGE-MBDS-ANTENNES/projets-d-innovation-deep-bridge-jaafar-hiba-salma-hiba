@@ -1,0 +1,60 @@
+{
+  "PatientID": "1355663817",
+  "source_study_name": "SF103E8_10.241.3.232_20210127094122045_CT",
+  "generated_report_file": "Report_1355663817_20260824_211217.json",
+  "GeneratedAt": "2026-08-24T21:12:17.707042+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.625,
+  "PixelSpacingMm": 0.527344,
+  "ClinicalProfile": {
+    "Age": 70,
+    "Sex": "F",
+    "IsSymptomatic": false,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": false,
+    "CalculatedRiskScore": "Moderate"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 323.5,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 15.5,
+    "SliceThicknessMm": 0.625,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "Segment": "Internal",
+      "StenosisPercent": 85.24001102482222,
+      "MinimumDiameterMm": 1.5566024088598764,
+      "ReferenceDiameterMm": 10.546094658184716,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 172.0,
+      "SoftPlaqueVolumeMm3": 102.5,
+      "FibrousVolumeMm3": 76.8,
+      "TotalPlaqueVolumeMm3": 351.3,
+      "MeanPlaqueHu": 373.1,
+      "MaxPlaqueHu": 791.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "Internal",
+      "StenosisPercent": 94.89159585968095,
+      "MinimumDiameterMm": 1.0158036193248423,
+      "ReferenceDiameterMm": 19.88495020014993,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 185.8,
+      "SoftPlaqueVolumeMm3": 114.0,
+      "FibrousVolumeMm3": 85.5,
+      "TotalPlaqueVolumeMm3": 385.3,
+      "MeanPlaqueHu": 397.2,
+      "MaxPlaqueHu": 830.0
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

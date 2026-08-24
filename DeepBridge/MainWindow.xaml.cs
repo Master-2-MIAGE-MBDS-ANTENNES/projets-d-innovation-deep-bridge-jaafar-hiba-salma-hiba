@@ -682,10 +682,15 @@ namespace DeepBridge
 
                 LoadProgress.IsIndeterminate = false;
 
-                string leftResult = stenosisResults.FirstOrDefault(r => r.Side == "Left")?.StenosisPercent.ToString("F0") ?? "0";
-                string rightResult = stenosisResults.FirstOrDefault(r => r.Side == "Right")?.StenosisPercent.ToString("F0") ?? "0";
-                var leftClinical = stenosisResults.FirstOrDefault(r => r.Side == "Left");
-                var rightClinical = stenosisResults.FirstOrDefault(r => r.Side == "Right");
+                var leftInternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "Internal")
+                                   ?? stenosisResults.FirstOrDefault(r => r.Side == "Left");
+                var rightInternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "Internal")
+                                    ?? stenosisResults.FirstOrDefault(r => r.Side == "Right");
+                var leftExternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "External");
+                var rightExternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "External");
+
+                string leftResult = leftInternal?.StenosisPercent.ToString("F0") ?? "0";
+                string rightResult = rightInternal?.StenosisPercent.ToString("F0") ?? "0";
 
                 // Rafraîchir l'UI (2D et 3D) pour afficher les vaisseaux en rouge
                 RenderAllSlices();
@@ -712,13 +717,22 @@ namespace DeepBridge
                     prefilterLine = useMedian ? "Préfiltre bruit : Médian 3D\n" : "Préfiltre bruit : Gaussien\n";
 
                 string clinicalLines =
-                    $"\n🧪 Quantification NASCET :\n" +
-                    $"• Left grade : {leftClinical?.Grade.ToString() ?? "Normal"} | Dmin={leftClinical?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={leftClinical?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n" +
-                    $"• Right grade : {rightClinical?.Grade.ToString() ?? "Normal"} | Dmin={rightClinical?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={rightClinical?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n";
+                    $"\n🧪 Quantification NASCET (Carotide Interne / ICA) :\n" +
+                    $"• Left ICA : {leftInternal?.Grade.ToString() ?? "Normal"} ({leftResult}%) | Dmin={leftInternal?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={leftInternal?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n" +
+                    $"• Right ICA : {rightInternal?.Grade.ToString() ?? "Normal"} ({rightResult}%) | Dmin={rightInternal?.MinimumDiameterMm.ToString("F2") ?? "0.00"} mm | Dref={rightInternal?.ReferenceDiameterMm.ToString("F2") ?? "0.00"} mm\n";
+
+                if (leftExternal != null || rightExternal != null)
+                {
+                    clinicalLines += "🌿 Branches Carotides Externes (ECA) :\n";
+                    if (leftExternal != null)
+                        clinicalLines += $"• Left ECA : {leftExternal.Grade} ({leftExternal.StenosisPercent:F0}%) | Dmin={leftExternal.MinimumDiameterMm:F2} mm\n";
+                    if (rightExternal != null)
+                        clinicalLines += $"• Right ECA : {rightExternal.Grade} ({rightExternal.StenosisPercent:F0}%) | Dmin={rightExternal.MinimumDiameterMm:F2} mm\n";
+                }
 
                 MessageBox.Show(
                     $"🩸 Résultat du masque vasculaire\n\n" +
-                    $"Left carotid: {leftResult}% stenosis / Right: {rightResult}%\n\n" +
+                    $"Left ICA: {leftResult}% stenosis / Right ICA: {rightResult}%\n\n" +
                     $"Pipeline utilisé : {pipelineLine}\n" +
                     aiInfoLine +
                     prefilterLine +

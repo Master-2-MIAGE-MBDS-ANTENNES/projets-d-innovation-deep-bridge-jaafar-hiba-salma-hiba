@@ -154,5 +154,51 @@ namespace DeepBridge.Tests
             // For a robust test, just check it produces a valid result.
             Assert.IsNotNull(left);
         }
+
+        [TestMethod]
+        public void Stenosis_Bifurcation_DistinguishesInternalAndExternal()
+        {
+            int D = 32, H = 64, W = 64;
+            bool[,,] mask = new bool[D, H, W];
+            float[,,] plaque = new float[D, H, W];
+
+            // 1. Right side (x < 32 in radiological convention):
+            // 1.a) Right ICA (Internal): Posterior (y=42), extends to the top (z=0..30)
+            for (int z = 0; z < 31; z++)
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                double dist = System.Math.Sqrt((y - 42) * (y - 42) + (x - 16) * (x - 16));
+                if (dist <= 2.5) mask[z, y, x] = true;
+            }
+
+            // 1.b) Right ECA (External): Anterior (y=20), stops lower (z=0..16)
+            for (int z = 0; z < 17; z++)
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                double dist = System.Math.Sqrt((y - 20) * (y - 20) + (x - 16) * (x - 16));
+                if (dist <= 2.0) mask[z, y, x] = true;
+            }
+
+            // 2. Left side (x >= 32):
+            // Left ICA (Internal): z=0..30, cx=48, cy=32
+            for (int z = 0; z < 31; z++)
+            for (int y = 0; y < H; y++)
+            for (int x = 32; x < 64; x++)
+            {
+                double dist = System.Math.Sqrt((y - 32) * (y - 32) + (x - 48) * (x - 48));
+                if (dist <= 2.5) mask[z, y, x] = true;
+            }
+
+            var vol = new DicomVolume { PixelSpacing = 1.0, SliceThickness = 1.0, VoxelData = new float[D, H, W] };
+            var quant = new StenosisQuantifier();
+            var results = quant.Compute(mask, plaque, vol);
+
+            // Doit contenir au moins 3 findings : Left Internal, Right Internal, Right External
+            Assert.IsTrue(results.Any(r => r.Side == "Right" && r.Segment == "Internal"), "Right Internal (ICA) doit être détecté.");
+            Assert.IsTrue(results.Any(r => r.Side == "Right" && r.Segment == "External"), "Right External (ECA) doit être détecté.");
+            Assert.IsTrue(results.Any(r => r.Side == "Left" && r.Segment == "Internal"), "Left Internal (ICA) doit être détecté.");
+        }
     }
 }
