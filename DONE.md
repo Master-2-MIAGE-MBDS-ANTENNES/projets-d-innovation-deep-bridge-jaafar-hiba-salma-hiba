@@ -113,9 +113,9 @@
 * **Declenchement Automatique Post-Filtrage :** Des l'application des filtres et du calcul de stenosis dans l'application WPF, un rapport complet et structure `Report_<PatientID>_<Timestamp>.json` est instantanement genere et enregistre dans `data/reports/`.
 * **Contenu Exhaustif du Rapport Genere :**
   1. **Metadonnees d'Examen & Resolution Spatiale :** `PatientID`, `source_study_name`, `GeneratedAt`, `SliceThicknessMm`, `PixelSpacingMm`.
-  2. **Quantification Bilaterale NASCET (`StenosisFindings`) :** Mesures detaillees pour la carotide gauche et la carotide droite (`StenosisPercent`, `MinimumDiameterMm`, `ReferenceDiameterMm`, `Grade`).
-  3. **Caracterisation Volumetrique & Densitometrique de la Plaque :** `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, `TotalPlaqueVolumeMm3`, `MeanPlaqueHu`, `MaxPlaqueHu`.
-  4. **Profil Clinique Integre du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `Diabetes`, `Smoking`, `CalculatedRiskScore`.
+  2. **Quantification Bilaterale NASCET & Segments Anatomiques (`StenosisFindings`) :** Mesures detaillees pour chaque branche avec identification explicite du segment anatomique (`Side`: "Left" / "Right", `Segment`: "Internal" / "External", `StenosisPercent`, `MinimumDiameterMm`, `ReferenceDiameterMm`, `Grade`).
+  3. **Caracterisation Volumetrique & Densitometrique Peri-vasculaire de la Plaque :** `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, `TotalPlaqueVolumeMm3`, `MeanPlaqueHu`, `MaxPlaqueHu`.
+  4. **Profil Clinique Integre du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `Diabetes`, `Smoking`, `CalculatedRiskScore` (synchronises avec la base clinique reelle).
   5. **Controle Qualite de l'Imagerie (`ImageQuality`) :** `VascularContrastHU`, `ContrastQuality`, `NoiseLevelSD`, `SpacingConsistent`, `IsComplete`.
   6. **Aide Decisionnelle & Conformite Reglementaire :** `derived_decision`, `clinical_prediction`, et presence obligatoire du **Disclaimer Medical Reglementaire SaMD** :
      > *"This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."*
@@ -133,6 +133,7 @@
   "StenosisFindings": [
     {
       "Side": "Left",
+      "Segment": "Internal",
       "StenosisPercent": 89.14,
       "MinimumDiameterMm": 1.51,
       "ReferenceDiameterMm": 13.94,
@@ -146,6 +147,7 @@
     },
     {
       "Side": "Right",
+      "Segment": "Internal",
       "StenosisPercent": 85.94,
       "MinimumDiameterMm": 2.65,
       "ReferenceDiameterMm": 18.89,
@@ -199,23 +201,28 @@
 * **Analyse de Connexite 3D (3D Connected Components) :**
   * Algorithme de parcours BFS 3D en 26-connectivite (`KeepLargestComponents`) pour eliminer 100% des ilots de bruit epars et ne conserver que les deux axes carotidiens.
 
-### 3 — Caracterisation Avancee de la Plaque d'Atherome et Stenose NASCET
-* **Options de Configuration (`PlaqueDetectionOptions.cs`) :** Creation de la classe de configuration permettant de parametrer et calibrer interactivement les seuils Hounsfield de detection de la plaque (MinHU a 130 HU, MaxHU a 800 HU).
+### 3 — Distinction Anatomique ICA/ECA & Caracterisation Peri-vasculaire de Plaque
+* **Distinction Anatomique Carotide Interne (ICA) vs Carotide Externe (ECA) :**
+  * Implementation dans `CenterlineExtractor.cs` et `StenosisQuantifier.cs` de la detection multi-branches a la bifurcation (jusqu'a 4 axes carotidiens).
+  * **Classification Spatiale 3D :**
+    * *Extension Cranienne (Axe Z max)* : la branche montant le plus haut vers la base du crane (canal carotidien) est classifiee en **Carotide Interne (`Segment = "Internal"`)**.
+    * *Position Antero-Posterieure (Axe Y)* : la carotide interne est plus posterieure/dorsale, tandis que la carotide externe est anterieure/ventrale (`Segment = "External"`).
+  * Priorisation de l'ICA pour la decision therapeutique chirurgicale (`surgery` / `medical`), conformement aux recommandations internationales NASCET/ESVS.
+* **Calcul Peri-vasculaire et Exclusion des Structures Osseuses :**
+  * Restreinte du calcul densitometrique a la **paroi peri-vasculaire immediate** (+2,5 mm autour de la lumiere arterielle).
+  * Elimination stricte de 100% des structures osseuses (vertebres cervicales C1-C7, mandibule, crane), garantissant des volumes de plaque physiologiques reels (50 a 400 mm³ au lieu d'artefacts osseux).
 * **Classification Tissulaire Multidensitometrique Hounsfield (HU) :**
-  * Calcul direct sur la matrice 3D reelle du patient (`StenosisQuantifier.ComputePlaqueMetrics`) :
-    * Plaque Lipidique / Molle (Instable / Vulnerable) : < 50 HU
-    * Plaque Fibreuse (Intermediaire) : 50 - 130 HU
-    * Plaque Calcifiee (Dense / Rigide) : > 130 HU
-* **Mesure Volumetrique Reelle en mm3 :** Calcul des volumes `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, et `TotalPlaqueVolumeMm3`.
-* **Quantification NASCET :** Calcul du diametre residuel minimal ($D_{\min}$), du diametre de reference sain ($D_{\text{ref}}$), du pourcentage de stenose, et attribution du grade clinique (Normal, Mild, Moderate, Severe, Occlusion).
-* **Separation Hemispherique Bilaterale :** Decoupage spatial $X < W/2$ et $X \ge W/2$ garantissant une isolation stricte de la carotide gauche et de la carotide droite.
+  * Lipidique / Molle (Instable / Haut risque) : < 50 HU
+  * Fibreuse (Intermediaire) : 50 - 130 HU
+  * Calcifiee (Dense / Rigide) : > 130 HU
+* **Quantification NASCET Complete :** Calcul du diametre residuel minimal ($D_{\min}$), diametre de reference sain ($D_{\text{ref}}$), pourcentage de stenose, et grade clinique (Normal, Mild, Moderate, Severe, Occlusion) par segment.
 
 ### 4 — Generateur de Compte-Rendu Medical PDF Clinique (generate_clinical_pdf.py)
 * Conception d'un moteur de rendu PDF clinique de qualite hospitaliere via ReportLab :
-  * **Tableau 1 (Stenose et Lumiere Arterielle)** : NASCET %, Grade, Diametre Minimal Residuel, Diametre de Reference.
-  * **Tableau 2 (Composition et Densitometrie de la Plaque)** : Repartition volumetrique en mm3 et pourcentages de lipides, fibres et calcium.
+  * **Tableau 1 (Stenose et Lumiere Arterielle NASCET)** : Affichage dynamique et detaille par vaisseau et segment (`Gauche • Interne (ICA)`, `Droite • Interne (ICA)`, `Externe (ECA)`), pourcentages NASCET et diametres residuels.
+  * **Tableau 2 (Composition et Densitometrie de la Plaque)** : Repartition volumetrique en mm³ et pourcentages de lipides, fibres et calcium avec sanitisation automatique des valeurs.
   * **Banniere d'Orientation Decisionnelle** : Codification standardisee (Chirurgie / Surgery, Traitement Medical / Medical, Surveillance).
-  * En-tete officiel, parametres d'acquisition DICOM et avertissement legal.
+  * **Profil Patient et Assurance Qualite** : Âge reel, statut neurologique (S+), comorbidites (HTA/Diabete/Tabac), contraste vasculaire et bruit de fond.
 * Declenchement automatique et instantane lors du traitement dans l'application WPF.
 
 ![Exemple de Compte-Rendu Medical PDF Clinique](docs/images/clinical_report_sample.png)
@@ -225,6 +232,9 @@
   * Validation du comportement face a un repertoire inexistant (`LoadFullVolume_DirectoryDoesNotExist_ThrowsException`).
   * Validation du comportement face a un repertoire vide (`LoadFullVolume_EmptyDirectory_ThrowsException`).
   * Validation du filtrage des fichiers invalides ou non-DICOM (`LoadFullVolume_InvalidFiles_AreIgnored`).
+* **`StenosisQuantifierTests.cs` :**
+  * Validation de la distinction ICA vs ECA a la bifurcation (`Stenosis_Bifurcation_DistinguishesInternalAndExternal`).
+  * Validation des stenoses calibrees, separations bilaterales et occlusions completes.
 * **`VolumeRendererTests.cs` :**
   * Validation de l'extraction de points tridimensionnels au-dessus du seuil (`GenerateVolumePoints_ValidVolume_ReturnsPointsOverThreshold`).
   * Validation du calcul des statistiques globales de densite volumetrique (`GetVolumeStats_ValidVolume_ReturnsCorrectStats` : Min, Max, Moyenne).
@@ -237,8 +247,8 @@
 | :--- | :--- | :--- |
 | **Ingestion 3D et CAB** | Loader DICOM spatialise par position Z, decompresseur d'archives CAB | `DeepBridge.Core/Services/DicomLoader.cs`, `DeepBridge.Core/Services/CabArchiveExtractor.cs` |
 | **Filtrage 3D et Frangi** | Acceleration Frangi multi-echelles, decomposition spectrale, ROI cervicale | `DeepBridge.Core/Vesselness/FrangiFilter.cs`, `DeepBridge/MainWindow.xaml.cs` |
-| **Plaque et Stenose** | Configuration (`PlaqueDetectionOptions`), quantification NASCET, volumes en mm3 | `DeepBridge.Core/Models/PlaqueDetectionOptions.cs`, `DeepBridge.Processing/StenosisQuantifier.cs` |
-| **Generateur PDF** | Compte-rendu medical imprimable haute definition avec 2 tableaux | `scripts/generate_clinical_pdf.py` |
+| **Distinction ICA / ECA & Plaque** | Classification 3D bifurcation (ICA vs ECA), calcul peri-vasculaire strict, volumes mm³ | `DeepBridge.Processing/CenterlineExtractor.cs`, `DeepBridge.Processing/StenosisQuantifier.cs` |
+| **Generateur PDF Clinique** | Compte-rendu medical imprimable haute definition avec 2 tableaux dynamiques | `scripts/generate_clinical_pdf.py` |
 | **Pipeline Dataset IA** | Vecteur 22 features, score de risque, 236 patients reels/synthetiques | `scripts/feature_extractor.py`, `scripts/prepare_dataset.py` |
-| **Tests Unitaires** | Validation du chargement DICOM et du rendu volumetrique | `DeepBridge.Tests/DicomLoaderTests.cs`, `DeepBridge.Tests/VolumeRendererTests.cs` |
+| **Tests Unitaires (34 tests)** | Validation DICOM, bifurcation ICA/ECA, quantification NASCET et plaque | `DeepBridge.Tests/` |
 

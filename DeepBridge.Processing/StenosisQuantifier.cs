@@ -18,6 +18,7 @@ namespace DeepBridge.Processing
     public class StenosisResult
     {
         public string Side { get; set; } = string.Empty;
+        public string Segment { get; set; } = "Internal"; // "Internal" (ICA) | "External" (ECA) | "Common" (CCA)
         public double StenosisPercent { get; set; }
         public double MinimumDiameterMm { get; set; }
         public double ReferenceDiameterMm { get; set; }
@@ -35,11 +36,12 @@ namespace DeepBridge.Processing
     public class StenosisQuantifier
     {
         /// <summary>
-        /// Quantifie la sténose carotidienne via la formule NASCET et attribue un grade clinique.
+        /// Quantifie la sténose carotidienne via la formule NASCET et attribue un grade clinique
+        /// en distinguant la Carotide Interne (ICA) et la Carotide Externe (ECA).
         /// </summary>
         public List<StenosisResult> Compute(bool[,,] vesselMask, float[,,] plaqueMask, DicomVolume volume)
         {
-            // 1. Extraire les centerlines des carotides
+            // 1. Extraire les centerlines des carotides (ICA et ECA)
             var extractor = new CenterlineExtractor();
             var centerlines = extractor.Extract(vesselMask);
 
@@ -50,31 +52,42 @@ namespace DeepBridge.Processing
             foreach (var cl in centerlines)
             {
                 var result = calculator.Compute(cl, volume.PixelSpacing);
+                result.Side = cl.Side;
+                result.Segment = cl.Segment;
                 result.Grade = GetGrade(result.StenosisPercent);
                 rawResults.Add(result);
             }
 
-            // 3. Calculer les biomarqueurs de plaque pour chaque côté (Gauche / Droite)
-            ComputePlaqueMetrics(plaqueMask, volume, rawResults);
+            // 3. Calculer les biomarqueurs de plaque dans la paroi péri-vasculaire de chaque carotide
+            ComputePlaqueMetrics(plaqueMask, volume, centerlines, rawResults);
 
-            // Exactly one Left and one Right (clinically canonical)
+            // 4. Structurer les résultats : Carotide Interne canonique (ICA) + Carotide Externe (ECA si présente)
             var finalResults = new List<StenosisResult>();
 
-            var left = rawResults.Where(r => r.Side == "Left").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
-                       ?? new StenosisResult { Side = "Left", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+            // --- Côté Gauche ---
+            var leftInternal = rawResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "Internal")
+                               ?? rawResults.Where(r => r.Side == "Left").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
+                               ?? new StenosisResult { Side = "Left", Segment = "Internal", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+            finalResults.Add(leftInternal);
 
-            var right = rawResults.Where(r => r.Side == "Right").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
-                        ?? new StenosisResult { Side = "Right", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+            var leftExternals = rawResults.Where(r => r.Side == "Left" && r.Segment == "External").ToList();
+            finalResults.AddRange(leftExternals);
 
-            finalResults.Add(left);
-            finalResults.Add(right);
+            // --- Côté Droit ---
+            var rightInternal = rawResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "Internal")
+                                ?? rawResults.Where(r => r.Side == "Right").OrderByDescending(r => r.StenosisPercent).FirstOrDefault()
+                                ?? new StenosisResult { Side = "Right", Segment = "Internal", StenosisPercent = 0, Grade = StenosisGrade.Normal };
+            finalResults.Add(rightInternal);
+
+            var rightExternals = rawResults.Where(r => r.Side == "Right" && r.Segment == "External").ToList();
+            finalResults.AddRange(rightExternals);
 
             return finalResults;
         }
 
-        private void ComputePlaqueMetrics(float[,,] plaqueMask, DicomVolume volume, List<StenosisResult> results)
+        private void ComputePlaqueMetrics(float[,,] plaqueMask, DicomVolume volume, List<VesselCenterline> centerlines, List<StenosisResult> results)
         {
-            if (plaqueMask == null || volume?.VoxelData == null) return;
+            if (plaqueMask == null || volume?.VoxelData == null || centerlines == null || results == null) return;
 
             int D = plaqueMask.GetLength(0);
             int H = plaqueMask.GetLength(1);
@@ -84,66 +97,66 @@ namespace DeepBridge.Processing
             double pixelSpacing = volume.PixelSpacing > 0 ? volume.PixelSpacing : 1.0;
             double voxelVol = sliceThick * pixelSpacing * pixelSpacing;
 
-            int leftCalc = 0, leftSoft = 0, leftFib = 0;
-            double leftSumHu = 0, leftMaxHu = 0;
-
-            int rightCalc = 0, rightSoft = 0, rightFib = 0;
-            double rightSumHu = 0, rightMaxHu = 0;
-
-            for (int z = 0; z < D; z++)
+            for (int i = 0; i < centerlines.Count && i < results.Count; i++)
             {
-                for (int y = 0; y < H; y++)
-                {
-                    for (int x = 0; x < W; x++)
-                    {
-                        if (plaqueMask[z, y, x] > 0.5f)
-                        {
-                            float hu = volume.VoxelData[z, y, x];
-                            bool isLeft = x >= (W / 2.0); // convention radiologique
+                var cl = centerlines[i];
+                var r = results[i];
+                if (cl.Nodes == null || cl.Nodes.Count == 0) continue;
 
-                            if (isLeft)
+                int calcCount = 0, softCount = 0, fibCount = 0;
+                double sumHu = 0, maxHu = 0;
+                var visited = new HashSet<(int z, int y, int x)>();
+
+                foreach (var node in cl.Nodes)
+                {
+                    int z = node.Z;
+                    if (z < 0 || z >= D) continue;
+
+                    // Rayon équivalent de la lumière artérielle (lumen)
+                    double rLumenPx = Math.Sqrt(Math.Max(1.0, node.AreaVoxels) / Math.PI);
+                    // Zone péri-vasculaire restreinte à la paroi carotidienne (+ 2.5 mm autour de la lumière)
+                    double wallThicknessPx = 2.5 / pixelSpacing;
+                    double searchRadiusPx = rLumenPx + wallThicknessPx;
+                    int radiusCeil = (int)Math.Ceiling(searchRadiusPx);
+
+                    int minY = Math.Max(0, (int)Math.Floor(node.Y - radiusCeil));
+                    int maxY = Math.Min(H - 1, (int)Math.Ceiling(node.Y + radiusCeil));
+                    int minX = Math.Max(0, (int)Math.Floor(node.X - radiusCeil));
+                    int maxX = Math.Min(W - 1, (int)Math.Ceiling(node.X + radiusCeil));
+
+                    for (int y = minY; y <= maxY; y++)
+                    {
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            double dy = y - node.Y;
+                            double dx = x - node.X;
+                            if (dy * dy + dx * dx <= searchRadiusPx * searchRadiusPx)
                             {
-                                if (hu > leftMaxHu) leftMaxHu = hu;
-                                leftSumHu += hu;
-                                if (hu > 130f) leftCalc++;
-                                else if (hu >= 50f) leftFib++;
-                                else leftSoft++;
-                            }
-                            else
-                            {
-                                if (hu > rightMaxHu) rightMaxHu = hu;
-                                rightSumHu += hu;
-                                if (hu > 130f) rightCalc++;
-                                else if (hu >= 50f) rightFib++;
-                                else rightSoft++;
+                                if (visited.Add((z, y, x)))
+                                {
+                                    if (plaqueMask[z, y, x] > 0.5f)
+                                    {
+                                        float hu = volume.VoxelData[z, y, x];
+                                        if (hu > maxHu) maxHu = hu;
+                                        sumHu += hu;
+
+                                        if (hu > 130f) calcCount++;
+                                        else if (hu >= 50f) fibCount++;
+                                        else if (hu > -50f) softCount++;
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            foreach (var r in results)
-            {
-                if (r.Side == "Left")
-                {
-                    int total = leftCalc + leftSoft + leftFib;
-                    r.CalcifiedVolumeMm3 = leftCalc * voxelVol;
-                    r.SoftPlaqueVolumeMm3 = leftSoft * voxelVol;
-                    r.FibrousVolumeMm3 = leftFib * voxelVol;
-                    r.TotalPlaqueVolumeMm3 = total * voxelVol;
-                    r.MeanPlaqueHu = total > 0 ? (leftSumHu / total) : 0;
-                    r.MaxPlaqueHu = leftMaxHu;
-                }
-                else if (r.Side == "Right")
-                {
-                    int total = rightCalc + rightSoft + rightFib;
-                    r.CalcifiedVolumeMm3 = rightCalc * voxelVol;
-                    r.SoftPlaqueVolumeMm3 = rightSoft * voxelVol;
-                    r.FibrousVolumeMm3 = rightFib * voxelVol;
-                    r.TotalPlaqueVolumeMm3 = total * voxelVol;
-                    r.MeanPlaqueHu = total > 0 ? (rightSumHu / total) : 0;
-                    r.MaxPlaqueHu = rightMaxHu;
-                }
+                int totalCount = calcCount + softCount + fibCount;
+                r.CalcifiedVolumeMm3 = calcCount * voxelVol;
+                r.SoftPlaqueVolumeMm3 = softCount * voxelVol;
+                r.FibrousVolumeMm3 = fibCount * voxelVol;
+                r.TotalPlaqueVolumeMm3 = totalCount * voxelVol;
+                r.MeanPlaqueHu = totalCount > 0 ? (sumHu / totalCount) : 0;
+                r.MaxPlaqueHu = maxHu;
             }
         }
 

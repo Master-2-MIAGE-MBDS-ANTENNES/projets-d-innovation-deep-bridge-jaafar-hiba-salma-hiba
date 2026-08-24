@@ -1,0 +1,60 @@
+{
+  "PatientID": "1357713617",
+  "source_study_name": "SF103E8_10.241.3.232_20210127145605887_CT",
+  "generated_report_file": "Report_1357713617_20260824_213117.json",
+  "GeneratedAt": "2026-08-24T21:31:17.4051652+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.625,
+  "PixelSpacingMm": 0.482422,
+  "ClinicalProfile": {
+    "Age": 63,
+    "Sex": "M",
+    "IsSymptomatic": false,
+    "Hypertension": false,
+    "Diabetes": false,
+    "Smoking": false,
+    "CalculatedRiskScore": "Moderate"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 331.8,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 16.0,
+    "SliceThicknessMm": 0.625,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "Segment": "Internal",
+      "StenosisPercent": 85.58763617815181,
+      "MinimumDiameterMm": 2.380455063206644,
+      "ReferenceDiameterMm": 16.51675667247611,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 501959.86360375705,
+      "SoftPlaqueVolumeMm3": 2009.4866079690378,
+      "FibrousVolumeMm3": 22656.943322742613,
+      "TotalPlaqueVolumeMm3": 526626.2935344687,
+      "MeanPlaqueHu": 350.21640420737697,
+      "MaxPlaqueHu": 1699.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "Internal",
+      "StenosisPercent": 89.65011033533077,
+      "MinimumDiameterMm": 1.8048170306045457,
+      "ReferenceDiameterMm": 17.438031603037626,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 401977.1774134076,
+      "SoftPlaqueVolumeMm3": 2049.341789335923,
+      "FibrousVolumeMm3": 22722.10799884613,
+      "TotalPlaqueVolumeMm3": 426748.6272015897,
+      "MeanPlaqueHu": 359.9851287557305,
+      "MaxPlaqueHu": 2613.0
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

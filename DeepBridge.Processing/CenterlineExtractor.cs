@@ -17,6 +17,7 @@ namespace DeepBridge.Processing
     public class VesselCenterline
     {
         public string Side { get; set; } = "Unknown";
+        public string Segment { get; set; } = "Internal"; // "Internal" (ICA) | "External" (ECA) | "Common" (CCA)
         public List<CenterlineNode> Nodes { get; set; } = new List<CenterlineNode>();
     }
 
@@ -24,6 +25,7 @@ namespace DeepBridge.Processing
     /// Extracts the centerline for the carotids from a binary vessel mask.
     /// Uses a slice-by-slice centroid algorithm, which is highly efficient 
     /// and robust for primarily vertical tubular structures like carotid arteries.
+    /// Distinguishes between Internal (ICA) and External (ECA) carotid branches.
     /// </summary>
     public class CenterlineExtractor
     {
@@ -33,10 +35,10 @@ namespace DeepBridge.Processing
             int H = mask.GetLength(1);
             int W = mask.GetLength(2);
 
-            // 1. Identify distinct connected components to separate Left and Right carotids
+            // 1. Identify distinct connected components (up to 4 to capture bilateral bifurcations: Left/Right ICA & ECA)
             var components = FindComponents(mask, D, H, W);
             
-            var results = new List<VesselCenterline>();
+            var rawCenterlines = new List<VesselCenterline>();
 
             foreach (var comp in components)
             {
@@ -66,7 +68,42 @@ namespace DeepBridge.Processing
                 {
                     double avgX = centerline.Nodes.Average(n => n.X);
                     centerline.Side = avgX < (W / 2.0) ? "Right" : "Left"; // Radiological convention (Right is on the left side of the image)
-                    results.Add(centerline);
+                    rawCenterlines.Add(centerline);
+                }
+            }
+
+            // 2. Classify Internal vs External for each side (Left / Right)
+            var results = new List<VesselCenterline>();
+
+            foreach (var sideGroup in rawCenterlines.GroupBy(c => c.Side))
+            {
+                var sideList = sideGroup.ToList();
+                if (sideList.Count == 1)
+                {
+                    // Single vessel on this side -> Primary carotid pathway (Internal)
+                    sideList[0].Segment = "Internal";
+                    results.Add(sideList[0]);
+                }
+                else
+                {
+                    // Multiple branches on the same side (Bifurcation into ICA and ECA):
+                    // Anatomical criteria:
+                    // 1. ICA extends higher craniocaudally (higher max Z, entering skull base / carotid canal).
+                    // 2. ICA is situated more posteriorly (larger Y in typical radiological axial CT).
+                    // Sort descending by: Max Z slice (cranial height), then average Y (posterior position).
+                    var sorted = sideList
+                        .OrderByDescending(c => c.Nodes.Max(n => n.Z))
+                        .ThenByDescending(c => c.Nodes.Average(n => n.Y))
+                        .ToList();
+
+                    sorted[0].Segment = "Internal"; // Primary ICA
+                    results.Add(sorted[0]);
+
+                    for (int i = 1; i < sorted.Count; i++)
+                    {
+                        sorted[i].Segment = "External"; // ECA branch
+                        results.Add(sorted[i]);
+                    }
                 }
             }
 
@@ -117,14 +154,19 @@ namespace DeepBridge.Processing
                                     }
                                 }
                             }
-                            components.Add(voxels);
+
+                            // Only keep components with meaningful volume (>= 15 voxels)
+                            if (voxels.Count >= 15)
+                            {
+                                components.Add(voxels);
+                            }
                         }
                     }
                 }
             }
 
-            // Keep the two largest components (assuming they are the two carotids)
-            return components.OrderByDescending(c => c.Count).Take(2).ToList();
+            // Keep up to the 4 largest components (allowing bilateral bifurcations: Left/Right ICA and ECA)
+            return components.OrderByDescending(c => c.Count).Take(4).ToList();
         }
     }
 }
