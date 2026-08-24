@@ -388,48 +388,64 @@ namespace DeepBridge.Core.Services
             bool diabetes = false;
             bool smoking = false;
 
-            // Si l'âge n'est pas dans le DICOM (anonymisation hospitalière), chercher dans clinical_decisions.csv
-            if (age <= 0)
+            // Recherche automatique des données cliniques du patient dans clinical_decisions.csv
+            var candidatePaths = new[]
             {
-                var candidatePaths = new[]
-                {
-                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "clinical_decisions.csv"),
-                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "data", "clinical_decisions.csv"),
-                    Path.Combine(Directory.GetCurrentDirectory(), "data", "clinical_decisions.csv")
-                };
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "clinical_decisions.csv"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "data", "clinical_decisions.csv"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "data", "clinical_decisions.csv"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "data", "clinical_decisions.csv"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "data", "clinical_decisions.csv"),
+                Path.Combine(Directory.GetCurrentDirectory(), "data", "clinical_decisions.csv"),
+                Path.Combine(Directory.GetCurrentDirectory(), "..", "data", "clinical_decisions.csv")
+            };
 
-                foreach (var csvPath in candidatePaths)
+            string srcNorm = Path.GetFileNameWithoutExtension(volume.SourceFileName ?? "").Trim();
+            string idNorm = (volume.PatientID ?? "").Trim();
+
+            foreach (var csvPath in candidatePaths)
+            {
+                try
                 {
                     if (File.Exists(csvPath))
                     {
-                        try
+                        var lines = File.ReadAllLines(csvPath);
+                        for (int i = 1; i < lines.Length; i++)
                         {
-                            var lines = File.ReadAllLines(csvPath);
-                            for (int i = 1; i < lines.Length; i++)
+                            var parts = lines[i].Split(',');
+                            if (parts.Length >= 8)
                             {
-                                var parts = lines[i].Split(',');
-                                if (parts.Length >= 8)
-                                {
-                                    bool matchId = !string.IsNullOrWhiteSpace(volume.PatientID) && string.Equals(parts[0].Trim(), volume.PatientID.Trim(), StringComparison.OrdinalIgnoreCase);
-                                    bool matchSrc = !string.IsNullOrWhiteSpace(volume.SourceFileName) && string.Equals(parts[7].Trim(), volume.SourceFileName.Trim(), StringComparison.OrdinalIgnoreCase);
+                                string rowId = parts[0].Trim();
+                                string rowSrc = parts[7].Trim();
 
-                                    if (matchId || matchSrc)
-                                    {
-                                        if (int.TryParse(parts[2].Trim(), out int csvAge) && csvAge > 0) age = csvAge;
-                                        if (!string.IsNullOrWhiteSpace(parts[3])) sex = parts[3].Trim().ToUpper();
-                                        isSymptomatic = parts[1].Trim() == "1" || string.Equals(parts[1].Trim(), "true", StringComparison.OrdinalIgnoreCase);
-                                        hypertension = parts[4].Trim() == "1" || string.Equals(parts[4].Trim(), "true", StringComparison.OrdinalIgnoreCase) || age >= 65;
-                                        diabetes = parts[5].Trim() == "1" || string.Equals(parts[5].Trim(), "true", StringComparison.OrdinalIgnoreCase);
-                                        smoking = parts[6].Trim() == "1" || string.Equals(parts[6].Trim(), "true", StringComparison.OrdinalIgnoreCase);
-                                        break;
-                                    }
+                                bool matchId = !string.IsNullOrWhiteSpace(idNorm) && (
+                                    string.Equals(rowId, idNorm, StringComparison.OrdinalIgnoreCase) ||
+                                    idNorm.IndexOf(rowId, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    rowId.IndexOf(idNorm, StringComparison.OrdinalIgnoreCase) >= 0
+                                );
+
+                                bool matchSrc = !string.IsNullOrWhiteSpace(srcNorm) && (
+                                    string.Equals(rowSrc, srcNorm, StringComparison.OrdinalIgnoreCase) ||
+                                    rowSrc.IndexOf(srcNorm, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    srcNorm.IndexOf(rowSrc, StringComparison.OrdinalIgnoreCase) >= 0
+                                );
+
+                                if (matchId || matchSrc)
+                                {
+                                    if (int.TryParse(parts[2].Trim(), out int csvAge) && csvAge > 0) age = csvAge;
+                                    if (!string.IsNullOrWhiteSpace(parts[3])) sex = parts[3].Trim().ToUpperInvariant();
+                                    isSymptomatic = parts[1].Trim() == "1" || string.Equals(parts[1].Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                                    hypertension = parts[4].Trim() == "1" || string.Equals(parts[4].Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                                    diabetes = parts[5].Trim() == "1" || string.Equals(parts[5].Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                                    smoking = parts[6].Trim() == "1" || string.Equals(parts[6].Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                                    break;
                                 }
                             }
                         }
-                        catch { }
-                        if (age > 0) break;
+                        if (isSymptomatic || hypertension || age > 0) break;
                     }
                 }
+                catch { }
             }
 
             if (age <= 0) age = 65; // Valeur clinique de repli si examen non répertorié
