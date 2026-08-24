@@ -105,6 +105,67 @@
                                   Checked="OnOverlayToggled" Unchecked="OnOverlayToggled"/>
                     </StackPanel>
                 </GroupBox>
+
+                <!-- New: Prédiction clinique (ajoutée à la fin du panneau gauche) -->
+                <GroupBox Header="Prédiction clinique" Margin="0,10,0,0" Padding="10">
+                    <StackPanel>
+                        <Separator Margin="0,0,0,8"/>
+                        <TextBlock Text="🧠 Prédiction clinique" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                        <TextBox x:Name="TxtAge" Text="Âge du patient" Foreground="Gray"
+                                 GotFocus="OnAgeGotFocus" LostFocus="OnAgeLostFocus"
+                                 Margin="0,0,0,6"/>
+
+                        <TextBlock Text="Sexe" Margin="0,0,0,2"/>
+                        <ComboBox x:Name="CmbSex" Margin="0,0,0,6">
+                            <ComboBoxItem Content="Homme" IsSelected="True"/>
+                            <ComboBoxItem Content="Femme"/>
+                            <ComboBoxItem Content="Non renseigné"/>
+                        </ComboBox>
+
+                        <CheckBox x:Name="ChkSymptomatic" Content="Symptomatique (AIT / AVC)" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkHypertension" Content="Hypertension" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkDiabetes" Content="Diabète" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ChkSmoking" Content="Tabagisme" Margin="0,0,0,10"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="BtnAnalyzeRisk" Content="🔍 Analyser le risque" Click="OnAnalyzeRiskClick"
+                                    Height="36" Background="#007ACC" Foreground="White" FontWeight="Bold"
+                                    IsEnabled="False"/>
+                            <TextBlock x:Name="TxtModelUnavailable" Text="Modèle non disponible"
+                                       Foreground="Gray" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+
+                        <!-- Résultat (caché par défaut) -->
+                        <Border Background="#FFFFFF" Margin="0,6,0,6" Padding="8">
+                          <StackPanel x:Name="PanelPredictionResult" Visibility="Collapsed">
+                            <Border x:Name="BadgeDecision" CornerRadius="4" Padding="6" HorizontalAlignment="Left" Margin="0,0,0,6">
+                                <TextBlock x:Name="TxtDecision" FontWeight="Bold" Foreground="White"/>
+                            </Border>
+
+                            <TextBlock Text="Confiance du modèle:" FontSize="12" Margin="0,4,0,2"/>
+                            <ProgressBar x:Name="PredictionConfidenceBar" Minimum="0" Maximum="100" Value="0" Height="12" Margin="0,0,0,6"/>
+
+                            <TextBlock Text="Facteurs influents:" FontSize="12" Margin="0,4,0,2"/>
+                            <ItemsControl x:Name="LstTopFactors" Margin="0,0,0,6">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="TxtJustification" FontStyle="Italic" FontSize="12" Foreground="#333" TextWrapping="Wrap" Margin="0,4,0,6"/>
+
+                            <TextBlock x:Name="PanelUrgent" Text="⚠️ Revue urgente recommandée" Foreground="#B22222" Visibility="Collapsed" FontWeight="Bold" Margin="0,4,0,6"/>
+
+                          </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="Outil d'aide à la décision — ne remplace pas le jugement médical" Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+
             </StackPanel>
         </ScrollViewer>
 

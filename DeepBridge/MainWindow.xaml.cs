@@ -1,4 +1,3 @@
-
 using System;
 using System.IO;
 using System.Linq;
@@ -14,6 +13,7 @@ using DeepBridge.Core.Models;
 using DeepBridge.Core.Vesselness;
 using DeepBridge.Processing;
 using HelixToolkit.Wpf;
+using DeepBridge.AI;
 
 namespace DeepBridge
 {
@@ -744,33 +744,150 @@ namespace DeepBridge
             }
         }
 
-        private void OnTissuePresetChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (TissuePreset == null || VesselMinSlider == null || VesselMaxSlider == null)
-                return;
+        // ========== Clinical predictor UI helpers ==========
 
-            switch (TissuePreset.SelectedIndex)
+        private void UpdateClinicalControls()
+        {
+            // Bouton activé seulement si on a un masque vasculaire
+            bool hasMask = _currentVesselMask != null;
+
+            // Vérifier disponibilité du modèle ONNX (non bloquant)
+            bool modelAvailable = false;
+            try
             {
-                case 0: // Air
-                    VesselMinSlider.Value = -1000;
-                    VesselMaxSlider.Value = -900;
-                    break;
-                case 1: // Graisse
-                    VesselMinSlider.Value = -150;
-                    VesselMaxSlider.Value = -50;
-                    break;
-                case 2: // Tissu mou
-                    VesselMinSlider.Value = 20;
-                    VesselMaxSlider.Value = 80;
-                    break;
-                case 3: // Sang + contraste
-                    VesselMinSlider.Value = 150;
-                    VesselMaxSlider.Value = 350;
-                    break;
-                case 4: // Os
-                    VesselMinSlider.Value = 400;
-                    VesselMaxSlider.Value = 1000;
-                    break;
+                using var cp = new ClinicalPredictor();
+                modelAvailable = cp.IsModelAvailable();
+            }
+            catch
+            {
+                modelAvailable = false;
+            }
+
+            if (!modelAvailable)
+            {
+                BtnAnalyzeRisk.Visibility = Visibility.Collapsed;
+                TxtModelUnavailable.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                BtnAnalyzeRisk.Visibility = Visibility.Visible;
+                TxtModelUnavailable.Visibility = Visibility.Collapsed;
+                BtnAnalyzeRisk.IsEnabled = hasMask;
+            }
+        }
+
+        private void OnAgeGotFocus(object sender, RoutedEventArgs e)
+        {
+            if (TxtAge.Text == "Âge du patient")
+            {
+                TxtAge.Text = string.Empty;
+                TxtAge.Foreground = new SolidColorBrush(Colors.Black);
+            }
+        }
+
+        private void OnAgeLostFocus(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(TxtAge.Text))
+            {
+                TxtAge.Text = "Âge du patient";
+                TxtAge.Foreground = new SolidColorBrush(Colors.Gray);
+            }
+        }
+
+        private void OnAnalyzeRiskClick(object sender, RoutedEventArgs e)
+        {
+            // Construire ClinicalMetadata depuis les champs
+            int? age = null;
+            if (int.TryParse(TxtAge.Text, out int aVal))
+                age = aVal;
+            string sex = (CmbSex.SelectedItem as ComboBoxItem)?.Content?.ToString() switch
+            {
+                "Homme" => "M",
+                "Femme" => "F",
+                "Non renseigné" => "Unknown",
+                _ => "Unknown"
+            };
+
+            var metadata = new ClinicalMetadata
+            {
+                Age = age,
+                Sex = sex,
+                Symptomatic = ChkSymptomatic.IsChecked == true,
+                Hypertension = ChkHypertension.IsChecked == true,
+                Diabetes = ChkDiabetes.IsChecked == true,
+                Smoking = ChkSmoking.IsChecked == true
+            };
+
+            // Construire un PatientReport minimal (ExtractFeaturesFromReport s'appuie sur StenosisFindings)
+            var report = new PatientReport
+            {
+                StenosisFindings = new List<object>()
+            };
+
+            BtnAnalyzeRisk.IsEnabled = false;
+            try
+            {
+                using var predictor = new ClinicalPredictor();
+                if (!predictor.IsModelAvailable())
+                {
+                    MessageBox.Show("Modèle de prédiction indisponible.", "Information", MessageBoxButton.OK, MessageBoxImage.Information);
+                    UpdateClinicalControls();
+                    return;
+                }
+
+                var input = predictor.ExtractFeaturesFromReport(report, metadata);
+
+                var prediction = predictor.Predict(input);
+                if (prediction == null)
+                {
+                    MessageBox.Show("La prédiction a échoué ou n'est pas disponible pour le moment.", "Erreur", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    UpdateClinicalControls();
+                    return;
+                }
+
+                // Mettre à jour l'UI avec le résultat
+                switch (prediction.RecommendedDecision)
+                {
+                    case ClinicalRecommendation.Surveillance:
+                        BadgeDecision.Background = new SolidColorBrush(Color.FromRgb(34, 139, 34)); // vert
+                        TxtDecision.Text = "Surveillance";
+                        break;
+                    case ClinicalRecommendation.Medical:
+                        BadgeDecision.Background = new SolidColorBrush(Color.FromRgb(255, 165, 0)); // orange
+                        TxtDecision.Text = "Traitement médical";
+                        break;
+                    case ClinicalRecommendation.Surgery:
+                        BadgeDecision.Background = new SolidColorBrush(Color.FromRgb(178, 34, 34)); // rouge
+                        TxtDecision.Text = "Chirurgie";
+                        break;
+                    default:
+                        BadgeDecision.Background = new SolidColorBrush(Colors.Gray);
+                        TxtDecision.Text = "Indéterminé";
+                        break;
+                }
+
+                PredictionConfidenceBar.Value = Math.Clamp(prediction.Confidence * 100f, 0f, 100f);
+
+                // Facteurs
+                LstTopFactors.ItemsSource = prediction.TopInfluencingFactors ?? new List<string>();
+
+                // Justification
+                TxtJustification.Text = prediction.ClinicalJustification ?? string.Empty;
+
+                // Urgent review
+                PanelUrgent.Visibility = prediction.RequiresUrgentReview ? Visibility.Visible : Visibility.Collapsed;
+
+                // Montrer la zone résultat
+                PanelPredictionResult.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Erreur lors de l'analyse : " + ex.Message, "Erreur", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                // Réévaluer l'état du bouton après exécution
+                UpdateClinicalControls();
             }
         }
 
@@ -1122,6 +1239,36 @@ namespace DeepBridge
 
             MessageBox.Show(message, "Détails du rapport QA", MessageBoxButton.OK,
                 qaErrors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
+
+        private void OnTissuePresetChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (TissuePreset == null || VesselMinSlider == null || VesselMaxSlider == null)
+                return;
+
+            switch (TissuePreset.SelectedIndex)
+            {
+                case 0: // Air
+                    VesselMinSlider.Value = -1000;
+                    VesselMaxSlider.Value = -900;
+                    break;
+                case 1: // Graisse
+                    VesselMinSlider.Value = -150;
+                    VesselMaxSlider.Value = -50;
+                    break;
+                case 2: // Tissu mou
+                    VesselMinSlider.Value = 20;
+                    VesselMaxSlider.Value = 80;
+                    break;
+                case 3: // Sang + contraste
+                    VesselMinSlider.Value = 150;
+                    VesselMaxSlider.Value = 350;
+                    break;
+                case 4: // Os
+                    VesselMinSlider.Value = 400;
+                    VesselMaxSlider.Value = 1000;
+                    break;
+            }
         }
     }
 }
