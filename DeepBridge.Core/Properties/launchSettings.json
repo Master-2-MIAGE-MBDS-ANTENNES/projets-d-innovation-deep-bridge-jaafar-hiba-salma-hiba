@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "DeepBridge.Core": {
+      "commandName": "Project",
+      "nativeDebugging": true
+    }
+  }
+}

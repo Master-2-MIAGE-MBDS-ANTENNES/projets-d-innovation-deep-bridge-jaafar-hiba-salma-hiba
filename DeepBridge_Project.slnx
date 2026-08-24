@@ -8,6 +8,9 @@
   </Project>
   <Project Path="DeepBridge.Processing/DeepBridge.Processing.csproj" />
   <Project Path="DeepBridge.Tests/DeepBridge.Tests.csproj" />
+  <Folder Name="/tools/">
+    <Project Path="tools/Runner/Runner.csproj" />
+  </Folder>
   <Project Path="DeepBridge.AI/DeepBridge.AI.csproj" />
   <Project Path="DeepBridge/DeepBridge.csproj">
     <Platform Solution="*|x64" Project="x64" />
