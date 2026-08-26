@@ -1,4 +1,4 @@
-﻿<Window x:Class="DeepBridge.MainWindow"
+<Window x:Class="DeepBridge.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -123,10 +123,8 @@
                             <ComboBoxItem Content="Non renseigné"/>
                         </ComboBox>
 
-                        <CheckBox x:Name="ChkSymptomatic" Content="Symptomatique (AIT / AVC)" Margin="0,0,0,4"/>
-                        <CheckBox x:Name="ChkHypertension" Content="Hypertension" Margin="0,0,0,4"/>
-                        <CheckBox x:Name="ChkDiabetes" Content="Diabète" Margin="0,0,0,4"/>
-                        <CheckBox x:Name="ChkSmoking" Content="Tabagisme" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="ChkSymptomatic" Content="Symptomatique (AIT / AVC)" Margin="0,0,0,5" FontWeight="SemiBold"/>
+                        <CheckBox x:Name="ChkHypertension" Content="Hypertension / Artériopathie" Margin="0,0,0,10"/>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <Button x:Name="BtnAnalyzeRisk" Content="🔍 Analyser le risque" Click="OnAnalyzeRiskClick"
@@ -158,6 +156,30 @@
                             <TextBlock x:Name="TxtJustification" FontStyle="Italic" FontSize="12" Foreground="#333" TextWrapping="Wrap" Margin="0,4,0,6"/>
 
                             <TextBlock x:Name="PanelUrgent" Text="⚠️ Revue urgente recommandée" Foreground="#B22222" Visibility="Collapsed" FontWeight="Bold" Margin="0,4,0,6"/>
+
+                            <!-- Évaluation du Risque Chirurgical (Objectifs 2.a & 2.b) -->
+                            <Separator Margin="0,4,0,6"/>
+                            <TextBlock Text="🎯 Balance Bénéfice / Risque (J30):" FontWeight="Bold" FontSize="11" Margin="0,0,0,4"/>
+                            
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Background="#EAFAF1" BorderBrush="#27AE60" BorderThickness="1" CornerRadius="3" Padding="4" Margin="0,0,2,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Succès (2.a)" FontSize="9" Foreground="#27AE60" FontWeight="Bold"/>
+                                        <TextBlock x:Name="TxtSuccessRate" Text="88.0 %" FontSize="13" FontWeight="Bold" Foreground="#1E8449"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="#FDEDEC" BorderBrush="#C0392B" BorderThickness="1" CornerRadius="3" Padding="4" Margin="2,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Risque J30 (2.b)" FontSize="9" Foreground="#C0392B" FontWeight="Bold"/>
+                                        <TextBlock x:Name="TxtComplicationRisk" Text="12.0 %" FontSize="13" FontWeight="Bold" Foreground="#922B21"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock x:Name="TxtSurgicalRiskSummary" FontSize="10" TextWrapping="Wrap" Foreground="#2C3E50" Margin="0,2,0,6"/>
 
                           </StackPanel>
                         </Border>

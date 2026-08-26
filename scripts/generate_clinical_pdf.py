@@ -139,9 +139,7 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
     symptom_str = "OUI (Antécédent AIT / AVC)" if clin.get('IsSymptomatic') else "NON (Asymptomatique)"
     risk_level = clin.get('CalculatedRiskScore', 'Modéré')
 
-    ht_str = "Oui" if clin.get('Hypertension') else "Non"
-    diab_str = "Oui" if clin.get('Diabetes') else "Non"
-    tabac_str = "Oui" if clin.get('Smoking') else "Non"
+    ht_str = "Oui (Artériopathie)" if clin.get('Hypertension') else "Non"
 
     img_q = data.get("ImageQuality") or {}
     contrast_hu = f"{img_q.get('VascularContrastHU', 'N/A')} HU ({img_q.get('ContrastQuality', 'Optimal')})"
@@ -163,7 +161,7 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
             Paragraph("<b>Épaisseur de Coupe :</b>", body_bold), Paragraph(thickness, body_text)
         ],
         [
-            Paragraph("<b>Comorbidités (HTA/Diab/Tabac) :</b>", body_bold), Paragraph(f"{ht_str} / {diab_str} / {tabac_str}", body_text),
+            Paragraph("<b>Hypertension / Artériopathie :</b>", body_bold), Paragraph(ht_str, body_text),
             Paragraph("<b>Espacement Pixels :</b>", body_bold), Paragraph(pixel_sp, body_text)
         ]
     ]
@@ -377,52 +375,53 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
     else:
         decision_title = "SURVEILLANCE"
         decision_bg = colors.HexColor('#27AE60') # Green
-        decision_desc = "Sténose légère ou normale (&lt; 50%). Surveillance annuelle écho-Doppler / angio-TDM."
-
-    # 22-biomarker Personalized AI Clinical Score calculation (Logistic / Softmax)
-    prof = data.get("ClinicalProfile") or {}
-    age_val = float(prof.get("Age", 65))
-    is_symp_val = 1.0 if prof.get("IsSymptomatic", False) else 0.0
-    hta_val = 1.0 if prof.get("Hypertension", False) else 0.0
-    diab_val = 1.0 if prof.get("Diabetes", False) else 0.0
-    smok_val = 1.0 if prof.get("Smoking", False) else 0.0
-
     tot_plaque = sum([f.get("TotalPlaqueVolumeMm3", 0.0) for f in sorted_findings])
     max_sten = max([f.get("StenosisPercent", 0.0) for f in sorted_findings] or [0.0])
 
-    # Dynamic risk score based on formula in feature_extractor.py
-    risk_score = (
-        max_sten * 0.40
-        + is_symp_val * 30.0
-        + tot_plaque * 0.015
-        + age_val * 0.20
-        + hta_val * 5.0
-        + diab_val * 3.0
-        + smok_val * 2.0
-    )
-
-    if max_sten >= 70 or (max_sten >= 50 and is_symp_val):
-        ai_recom = "surgery"
-        # Sigmoid probability curve reflecting age, symptoms, plaque volume and stenosis
-        p_surg = 1.0 / (1.0 + math.exp(-0.055 * (risk_score - 58.0)))
-        p_surg = round(min(0.978, max(0.68, p_surg)), 3)
-        p_med = round((1.0 - p_surg) * 0.75, 3)
-        p_surv = round(1.0 - p_surg - p_med, 3)
-        ai_conf = p_surg
-    elif max_sten >= 50:
-        ai_recom = "medical"
-        p_med = 1.0 / (1.0 + math.exp(-0.05 * (risk_score - 45.0)))
-        p_med = round(min(0.88, max(0.55, p_med)), 3)
-        p_surg = round((1.0 - p_med) * 0.65, 3)
-        p_surv = round(1.0 - p_med - p_surg, 3)
-        ai_conf = p_med
+    # 2. Aide Décisionnelle IA (Modèle ONNX 22 Features)
+    clin_pred = data.get("clinical_prediction") or {}
+    if clin_pred and clin_pred.get("confidence", 0) > 0:
+        ai_recom = clin_pred.get("recommendation", "surgery").lower()
+        ai_conf = float(clin_pred.get("confidence", 0.86))
+        p_surg = float(clin_pred.get("probability_surgery", 0.86))
+        p_med = float(clin_pred.get("probability_medical", 0.11))
+        p_surv = float(clin_pred.get("probability_surveillance", 0.03))
     else:
-        ai_recom = "surveillance"
-        p_surv = 1.0 / (1.0 + math.exp(0.06 * (risk_score - 35.0)))
-        p_surv = round(min(0.97, max(0.70, p_surv)), 3)
-        p_med = round((1.0 - p_surv) * 0.80, 3)
-        p_surg = round(1.0 - p_surv - p_med, 3)
-        ai_conf = p_surv
+        # Fallback calculation if clinical_prediction block is missing
+        prof = data.get("ClinicalProfile") or {}
+        age_val = float(prof.get("Age", 65))
+        is_symp_val = 1.0 if prof.get("IsSymptomatic", False) else 0.0
+        hta_val = 1.0 if prof.get("Hypertension", False) else 0.0
+
+        risk_score = (
+            max_sten * 0.40
+            + is_symp_val * 30.0
+            + tot_plaque * 0.015
+            + age_val * 0.20
+            + hta_val * 5.0
+        )
+
+        if max_sten >= 70 or (max_sten >= 50 and is_symp_val):
+            ai_recom = "surgery"
+            p_surg = 1.0 / (1.0 + math.exp(-0.055 * (risk_score - 58.0)))
+            p_surg = round(min(0.978, max(0.68, p_surg)), 3)
+            p_med = round((1.0 - p_surg) * 0.75, 3)
+            p_surv = round(1.0 - p_surg - p_med, 3)
+            ai_conf = p_surg
+        elif max_sten >= 50:
+            ai_recom = "medical"
+            p_med = 1.0 / (1.0 + math.exp(-0.05 * (risk_score - 45.0)))
+            p_med = round(min(0.88, max(0.55, p_med)), 3)
+            p_surg = round((1.0 - p_med) * 0.65, 3)
+            p_surv = round(1.0 - p_med - p_surg, 3)
+            ai_conf = p_med
+        else:
+            ai_recom = "surveillance"
+            p_surv = 1.0 / (1.0 + math.exp(0.06 * (risk_score - 35.0)))
+            p_surv = round(min(0.97, max(0.70, p_surv)), 3)
+            p_med = round((1.0 - p_surv) * 0.80, 3)
+            p_surg = round(1.0 - p_surv - p_med, 3)
+            ai_conf = p_surv
 
     ai_title = "CHIRURGIE (SURGERY)" if ai_recom == "surgery" else "MÉDICAL (MEDICAL)" if ai_recom == "medical" else "SURVEILLANCE"
     ai_bg = colors.HexColor('#C0392B') if ai_recom == "surgery" else colors.HexColor('#D68910') if ai_recom == "medical" else colors.HexColor('#27AE60')
@@ -460,9 +459,90 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
         ('RIGHTPADDING', (0, 0), (-1, -1), 6),
     ]))
     story.append(t_dec)
-    story.append(Spacer(1, 10))
+    story.append(Spacer(1, 8))
 
-    # 6. Disclaimer
+    # 6. Section 4: Surgical Risk & Complication Assessment (Objectives 2.a & 2.b)
+    story.append(Paragraph("4. ÉVALUATION DU RISQUE DE COMPLICATION & SUCCÈS OPÉRATOIRE (BASECAROTIDE J30)", section_heading))
+
+    surg_risk = data.get("surgical_risk_assessment") or {}
+    if not surg_risk:
+        cpl_risk = round(min(45.0, max(5.0, 100.0 / (1.0 + math.exp(-(-2.35 + (age_val - 65.0)*0.032 + is_symp_val*0.42 + hta_val*0.15))))), 1)
+        succ_rate = round(100.0 - cpl_risk, 1)
+        neuro_risk = round(cpl_risk * (5.2 / 13.4), 1)
+        cardio_risk = round(cpl_risk * (3.5 / 13.4), 1)
+        if max_sten < 50:
+            ind_txt = "NON INDIQUÉ (STÉNOSE &lt; 50%)"
+            ind_color = colors.HexColor('#27AE60')
+            summary_txt = f"Sténose modérée/légère ({max_sten:.0f}%). La chirurgie n'est pas indiquée. Surveillance recommandée."
+        elif cpl_risk >= 18.0 or (age_val >= 82 and is_symp_val):
+            ind_txt = "⚠️ SUR-RISQUE OPÉRATOIRE ÉLEVÉ "
+            ind_color = colors.HexColor('#C0392B')
+            summary_txt = f" Risque de complication trop important (<b>{cpl_risk:.1f}%</b>) en raison du terrain (Âge {age_val:.0f} ans, antécédents). La chirurgie présente un sur-risque significatif. Traitement médical optimal ou concertation pluridisciplinaire privilégié."
+        elif cpl_risk <= 14.0 and max_sten >= 70:
+            ind_txt = "🟢 BÉNÉFICE CHIRURGICAL FAVORABLE "
+            ind_color = colors.HexColor('#27AE60')
+            summary_txt = f" Le patient devrait être opéré. Taux de réussite sans complication favorable (<b>{succ_rate:.1f}%</b>) pour une sténose significative (<b>{max_sten:.0f}%</b>). Intervention recommandée."
+        else:
+            ind_txt = "RISQUE OPÉRATOIRE STANDARD"
+            ind_color = colors.HexColor('#D68910')
+            summary_txt = f"Bénéfice chirurgical acceptable. Taux de succès sans complication estimé à {succ_rate:.1f}% (Risque opératoire {cpl_risk:.1f}%)."
+    else:
+        succ_rate = surg_risk.get("success_rate_without_complication_percent", 88.0)
+        cpl_risk = surg_risk.get("complication_risk_j30_percent", 12.0)
+        neuro_risk = surg_risk.get("neurological_risk_percent", 4.8)
+        cardio_risk = surg_risk.get("cardiac_risk_percent", 3.2)
+        summary_txt = surg_risk.get("recommendation_summary", "")
+        if cpl_risk >= 18.0:
+            ind_txt = "⚠️ SUR-RISQUE OPÉRATOIRE ÉLEVÉ "
+            ind_color = colors.HexColor('#C0392B')
+        elif cpl_risk <= 14.0 and max_sten >= 70:
+            ind_txt = "🟢 BÉNÉFICE CHIRURGICAL FAVORABLE "
+            ind_color = colors.HexColor('#27AE60')
+        else:
+            ind_txt = "RISQUE OPÉRATOIRE STANDARD"
+            ind_color = colors.HexColor('#D68910')
+
+    surg_table_data = [
+        [
+            Paragraph("<b>Indicateur Post-Opératoire (J30)</b>", th_white),
+            Paragraph("<b>Taux Estimé</b>", th_white),
+            Paragraph("<b>Évaluation Clinique & Balance Bénéfice / Risque</b>", th_white)
+        ],
+        [
+            Paragraph("<b>Succès sans complication (2.a) :</b>", body_bold),
+            Paragraph(f"<font color='#27AE60' size='11'><b>{succ_rate:.1f} %</b></font>", body_text),
+            Paragraph(f"<font color='{ind_color.hexval()}'><b>▶ {ind_txt}</b></font>", body_text)
+        ],
+        [
+            Paragraph("<b>Risque de complication globale (2.b) :</b>", body_bold),
+            Paragraph(f"<font color='#C0392B'><b>{cpl_risk:.1f} %</b></font>", body_text),
+            Paragraph(f"• Risque Neurologique (AVC/nerf) : <b>{neuro_risk:.1f}%</b><br/>• Risque Cardiaque (Infarctus/rythme) : <b>{cardio_risk:.1f}%</b>", body_text)
+        ],
+        [
+            Paragraph("<b>Synthèse Décisionnelle :</b>", body_bold),
+            Paragraph("—", body_text),
+            Paragraph(summary_txt, body_text)
+        ]
+    ]
+
+    t_surg = Table(surg_table_data, colWidths=[170, 90, 280])
+    t_surg.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E4E79')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#EAFAF1')),
+        ('BACKGROUND', (0, 2), (-1, 2), colors.HexColor('#FDEDEC')),
+        ('BACKGROUND', (0, 3), (-1, 3), colors.HexColor('#F8F9F9')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#D0D7DE')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 3.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3.5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.append(t_surg)
+    story.append(Spacer(1, 8))
+
+    # 7. Disclaimer
     story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor('#BDC3C7'), spaceAfter=6, spaceBefore=4))
     disclaimer_text = data.get("disclaimer", "Ce document est un outil d'aide à la décision diagnostique. La validation par un médecin qualifié est requise avant toute décision thérapeutique.")
     story.append(Paragraph(f"<b>Avertissement :</b> {disclaimer_text}", disclaimer_style))

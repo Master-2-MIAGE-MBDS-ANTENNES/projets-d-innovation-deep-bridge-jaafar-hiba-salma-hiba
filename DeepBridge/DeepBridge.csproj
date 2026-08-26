@@ -22,4 +22,8 @@
     <ProjectReference Include="..\DeepBridge.AI\DeepBridge.AI.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\models\**" Link="models\%(RecursiveDir)%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
