@@ -91,6 +91,8 @@ namespace DeepBridge.AI
 
         private void InitSession(string modelPath, string metadataPath)
         {
+            modelPath = ResolveModelPath(modelPath);
+            metadataPath = ResolveModelPath(metadataPath);
             try
             {
                 // 1. Parse metadata (tensor names etc.)
@@ -396,6 +398,30 @@ namespace DeepBridge.AI
                 if (el.TryGetProperty(k, out var p) && p.ValueKind == JsonValueKind.Number)
                     return (float)p.GetDouble();
             return 0f;
+        }
+
+        private static string ResolveModelPath(string path)
+        {
+            if (File.Exists(path)) return path;
+
+            string fileName = Path.GetFileName(path);
+            var candidates = new[]
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", fileName),
+                Path.Combine(Directory.GetCurrentDirectory(), fileName),
+                Path.Combine(Directory.GetCurrentDirectory(), "models", fileName),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "models", fileName),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "models", fileName),
+            };
+
+            foreach (var candidate in candidates)
+            {
+                if (File.Exists(candidate))
+                    return Path.GetFullPath(candidate);
+            }
+
+            return path;
         }
 
         // ── IDisposable ───────────────────────────────────────────────────────

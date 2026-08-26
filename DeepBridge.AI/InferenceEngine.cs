@@ -161,21 +161,18 @@ namespace DeepBridge.AI
         {
             try
             {
-                if (!System.IO.File.Exists(_modelPath))
+                string resolvedPath = ResolveModelPath(_modelPath);
+                if (!System.IO.File.Exists(resolvedPath))
                 {
                     Log($"[InferenceEngine] Model file not found: {_modelPath}");
                     return;
                 }
 
-                // SessionOptions: CPU inference only (no GPU required at this stage).
-                // TODO: Enable CUDA execution provider once cloud GPU is available:
-                //   options.AppendExecutionProvider_CUDA(deviceId: 0);
                 var options = new SessionOptions();
-                // Suppress verbose OnnxRuntime logs (0=Verbose … 4=Fatal)
                 options.LogVerbosityLevel = 0;
 
-                _session = new InferenceSession(_modelPath, options);
-                Log($"[InferenceEngine] Model loaded successfully: {_modelPath}");
+                _session = new InferenceSession(resolvedPath, options);
+                Log($"[InferenceEngine] Model loaded successfully: {resolvedPath}");
             }
             catch (Exception ex)
             {
@@ -266,6 +263,30 @@ namespace DeepBridge.AI
         {
             Console.WriteLine(message);
             System.Diagnostics.Debug.WriteLine(message);
+        }
+
+        private static string ResolveModelPath(string path)
+        {
+            if (System.IO.File.Exists(path)) return path;
+
+            string fileName = System.IO.Path.GetFileName(path);
+            var candidates = new[]
+            {
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName),
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", fileName),
+                System.IO.Path.Combine(Directory.GetCurrentDirectory(), fileName),
+                System.IO.Path.Combine(Directory.GetCurrentDirectory(), "models", fileName),
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "models", fileName),
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "models", fileName),
+            };
+
+            foreach (var candidate in candidates)
+            {
+                if (System.IO.File.Exists(candidate))
+                    return System.IO.Path.GetFullPath(candidate);
+            }
+
+            return path;
         }
     }
 }
