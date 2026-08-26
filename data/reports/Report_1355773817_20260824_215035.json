@@ -1,0 +1,74 @@
+{
+  "PatientID": "1355773817",
+  "source_study_name": "SF103E8_10.241.3.232_20210127162856312_CT",
+  "generated_report_file": "Report_1355773817_20260824_215035.json",
+  "GeneratedAt": "2026-08-24T21:50:35.5917608+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.3,
+  "PixelSpacingMm": 0.453125,
+  "ClinicalProfile": {
+    "Age": 70,
+    "Sex": "F",
+    "IsSymptomatic": true,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": true,
+    "CalculatedRiskScore": "High"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 334.7,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 16.1,
+    "SliceThicknessMm": 0.3,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "Segment": "Internal",
+      "StenosisPercent": 0.0,
+      "MinimumDiameterMm": 0.0,
+      "ReferenceDiameterMm": 0.0,
+      "Grade": "Normal",
+      "CalcifiedVolumeMm3": 0.0,
+      "SoftPlaqueVolumeMm3": 0.0,
+      "FibrousVolumeMm3": 0.0,
+      "TotalPlaqueVolumeMm3": 0.0,
+      "MeanPlaqueHu": 0.0,
+      "MaxPlaqueHu": 0.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "Internal",
+      "StenosisPercent": 93.43848603700374,
+      "MinimumDiameterMm": 1.5330696090275944,
+      "ReferenceDiameterMm": 23.364571311946616,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 471313.7702636718,
+      "SoftPlaqueVolumeMm3": 814.8624755859374,
+      "FibrousVolumeMm3": 24374.853295898436,
+      "TotalPlaqueVolumeMm3": 496503.48603515624,
+      "MeanPlaqueHu": 336.52284507421075,
+      "MaxPlaqueHu": 1659.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "External",
+      "StenosisPercent": 91.87137060195764,
+      "MinimumDiameterMm": 1.3283880792360636,
+      "ReferenceDiameterMm": 16.3420918113942,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 471313.7702636718,
+      "SoftPlaqueVolumeMm3": 814.8624755859374,
+      "FibrousVolumeMm3": 24374.853295898436,
+      "TotalPlaqueVolumeMm3": 496503.48603515624,
+      "MeanPlaqueHu": 336.52284507421075,
+      "MaxPlaqueHu": 1659.0
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

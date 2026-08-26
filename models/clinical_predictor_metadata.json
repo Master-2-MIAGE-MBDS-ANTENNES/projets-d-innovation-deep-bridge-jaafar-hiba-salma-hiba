@@ -1,0 +1,55 @@
+{
+  "model_type": "XGBClassifier",
+  "best_cv_f1": 0.9669,
+  "test_accuracy": 0.5921,
+  "test_f1_macro": 0.6383,
+  "feature_names": [
+    "nascet_left_common",
+    "nascet_right_common",
+    "nascet_left_internal",
+    "nascet_right_internal",
+    "nascet_max",
+    "nascet_mean",
+    "nascet_asymmetry",
+    "calc_vol_left_mm3",
+    "calc_vol_right_mm3",
+    "calc_vol_total_mm3",
+    "calc_vol_asymmetry",
+    "calc_density_mean_hu",
+    "calc_density_max_hu",
+    "grade_max_encoded",
+    "bilateral_severe",
+    "symptomatic",
+    "age",
+    "sex_encoded",
+    "hypertension",
+    "diabetes",
+    "smoking",
+    "risk_score"
+  ],
+  "feature_count": 22,
+  "class_labels": {
+    "0": "surveillance",
+    "1": "medical",
+    "2": "surgery"
+  },
+  "class_thresholds": {
+    "surgery": "NASCET >= 70% OR (NASCET 50-69% AND symptomatic=1)",
+    "medical": "NASCET >= 50% AND symptomatic=0",
+    "surveillance": "NASCET < 50%"
+  },
+  "training_date": "2026-08-23T17:56:34.550139+00:00",
+  "n_real_patients": 36,
+  "n_synthetic_patients": 200,
+  "input_tensor_name": "float_input",
+  "output_label_tensor_name": "output_label",
+  "output_proba_tensor_name": "output_probability",
+  "top_5_features": [
+    "nascet_mean",
+    "risk_score",
+    "symptomatic",
+    "nascet_left_internal",
+    "nascet_left_common"
+  ],
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

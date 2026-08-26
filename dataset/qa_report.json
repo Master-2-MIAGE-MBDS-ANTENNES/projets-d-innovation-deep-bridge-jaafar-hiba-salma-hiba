@@ -1,0 +1,28 @@
+{
+  "PatientID": "0350623919",
+  "PatientAge": "N/A",
+  "PatientSex": "M",
+  "Modality": null,
+  "KVP": 120.0,
+  "RescaleSlope": 1.0,
+  "RescaleIntercept": -1024.0,
+  "AnalysisDate": "2026-08-24T00:18:35.1535087+01:00",
+  "TotalSlices": 29,
+  "PixelSpacing": 0.488281,
+  "SliceThickness": 5.619834900000001,
+  "NominalThickness": 0.0,
+  "IsComplete": true,
+  "SpacingConsistent": true,
+  "AverageHU": 83.0,
+  "StandardDeviationHU": 0.0,
+  "Errors": [
+    "DEBUG: 37 fichiers trouvés dans le dossier",
+    "DEBUG: Fichier ignoré (non-DICOM): photo_overlay.png - Attempted to read invalid DICOM file",
+    "DEBUG: ... et 7 autres fichiers non-DICOM ignorés",
+    "DEBUG: 29 fichiers DICOM chargés",
+    "INFO: Espacement moyen détecté : 5,62 mm",
+    "⚠️ TROU DETECTÉ entre Z=134,56 et Z=184,00 (Ecart: 49,44mm)"
+  ],
+  "Warnings": [],
+  "Status": "Problème"
+}

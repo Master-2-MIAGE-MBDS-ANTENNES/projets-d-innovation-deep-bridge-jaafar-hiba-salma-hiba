@@ -9,6 +9,7 @@
   "StenosisFindings": [
     {
       "Side": "Left",
+      "Segment": "Internal",
       "StenosisPercent": 96.29995507813983,
       "MinimumDiameterMm": 0.8910115422630933,
       "ReferenceDiameterMm": 24.08110066445208,
@@ -22,6 +23,7 @@
     },
     {
       "Side": "Right",
+      "Segment": "Internal",
       "StenosisPercent": 93.4360302179667,
       "MinimumDiameterMm": 1.0324645727209716,
       "ReferenceDiameterMm": 15.729270654886369,

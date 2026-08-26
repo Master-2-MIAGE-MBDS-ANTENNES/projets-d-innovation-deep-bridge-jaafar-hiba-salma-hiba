@@ -1,0 +1,60 @@
+{
+  "PatientID": "1352503411",
+  "source_study_name": "SF103E8_10.241.3.232_20210127145838519_CT",
+  "generated_report_file": "Report_1352503411_20260824_213504.json",
+  "GeneratedAt": "2026-08-24T21:35:04.4842608+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.8,
+  "PixelSpacingMm": 0.625,
+  "ClinicalProfile": {
+    "Age": 71,
+    "Sex": "F",
+    "IsSymptomatic": true,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": true,
+    "CalculatedRiskScore": "High"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 326.9,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 14.5,
+    "SliceThicknessMm": 0.8,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "Segment": "Internal",
+      "StenosisPercent": 89.5697321322003,
+      "MinimumDiameterMm": 2.0800892370740254,
+      "ReferenceDiameterMm": 19.942817034408787,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 755813.125,
+      "SoftPlaqueVolumeMm3": 4304.6875,
+      "FibrousVolumeMm3": 28230.9375,
+      "TotalPlaqueVolumeMm3": 788348.75,
+      "MeanPlaqueHu": 369.8250195424297,
+      "MaxPlaqueHu": 2180.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "Internal",
+      "StenosisPercent": 87.55362831644709,
+      "MinimumDiameterMm": 1.7630924485867383,
+      "ReferenceDiameterMm": 14.165513399511859,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 758082.1875,
+      "SoftPlaqueVolumeMm3": 4331.875,
+      "FibrousVolumeMm3": 33405.3125,
+      "TotalPlaqueVolumeMm3": 795819.375,
+      "MeanPlaqueHu": 366.5369112494905,
+      "MaxPlaqueHu": 1697.0
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}

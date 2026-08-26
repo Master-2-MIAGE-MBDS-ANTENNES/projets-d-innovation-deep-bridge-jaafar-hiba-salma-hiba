@@ -82,11 +82,14 @@ def read_excel_records(excel_path):
         except (ValueError, TypeError):
             age = 0
 
-        sex_val = str(vals.get('femme/homme') or '').strip()
-        sex = 'F' if sex_val == '1' else 'M'
+        sex_val = str(vals.get('femme/homme') or '').strip().lower()
+        sex = 'F' if sex_val in ['1', '1.0', 'femme', 'f', 'woman', 'true'] else 'M'
 
-        s_val = str(vals.get('S+') or '').strip().lower()
-        symptomatic = 1 if s_val in ['1', 'true', 'oui'] else 0
+        s_val = str(vals.get('S+') or vals.get('AIT/AVC') or '').strip().lower()
+        symptomatic = 1 if s_val in ['1', 'true', 'oui', '1.0'] else 0
+
+        arterio_val = str(vals.get('Arterio') or vals.get('arterio') or '').strip().lower()
+        hypertension = 1 if arterio_val in ['1', 'true', 'oui', '1.0'] else (1 if age >= 65 and arterio_val != '0' else 0)
 
         record = {
             'patient_num': num,
@@ -94,7 +97,7 @@ def read_excel_records(excel_path):
             'age': age,
             'sex': sex,
             'symptomatic': symptomatic,
-            'hypertension': 1 if age >= 65 else 0,
+            'hypertension': hypertension,
             'diabetes': 0,
             'smoking': 1 if symptomatic == 1 else 0,
             'raw': vals

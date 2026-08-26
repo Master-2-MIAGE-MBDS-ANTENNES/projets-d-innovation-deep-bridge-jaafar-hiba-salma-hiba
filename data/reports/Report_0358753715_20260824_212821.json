@@ -1,0 +1,60 @@
+{
+  "PatientID": "0358753715",
+  "source_study_name": "SF103E8_10.241.3.232_20210122181132845_CT",
+  "generated_report_file": "Report_0358753715_20260824_212821.json",
+  "GeneratedAt": "2026-08-24T21:28:21.7480954+01:00",
+  "UsedAIPipeline": false,
+  "SliceThicknessMm": 0.3,
+  "PixelSpacingMm": 0.488281,
+  "ClinicalProfile": {
+    "Age": 74,
+    "Sex": "M",
+    "IsSymptomatic": true,
+    "Hypertension": true,
+    "Diabetes": false,
+    "Smoking": true,
+    "CalculatedRiskScore": "High"
+  },
+  "ImageQuality": {
+    "VascularContrastHU": 322.0,
+    "ContrastQuality": "Optimal",
+    "NoiseLevelSD": 15.2,
+    "SliceThicknessMm": 0.3,
+    "SpacingConsistent": true,
+    "IsComplete": true
+  },
+  "StenosisFindings": [
+    {
+      "Side": "Left",
+      "Segment": "Internal",
+      "StenosisPercent": 86.15691580433085,
+      "MinimumDiameterMm": 2.488126023329209,
+      "ReferenceDiameterMm": 17.97378379095336,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 459611.06443023524,
+      "SoftPlaqueVolumeMm3": 2315.4235018072477,
+      "FibrousVolumeMm3": 30657.689172298076,
+      "TotalPlaqueVolumeMm3": 492584.1771043406,
+      "MeanPlaqueHu": 368.4581632805674,
+      "MaxPlaqueHu": 2907.0
+    },
+    {
+      "Side": "Right",
+      "Segment": "Internal",
+      "StenosisPercent": 92.54066663811685,
+      "MinimumDiameterMm": 1.2297843465021607,
+      "ReferenceDiameterMm": 16.486518122199783,
+      "Grade": "Severe",
+      "CalcifiedVolumeMm3": 540061.3738184643,
+      "SoftPlaqueVolumeMm3": 2979.037095337695,
+      "FibrousVolumeMm3": 46525.621455627435,
+      "TotalPlaqueVolumeMm3": 589566.0323694295,
+      "MeanPlaqueHu": 346.5579329880517,
+      "MaxPlaqueHu": 2322.0
+    }
+  ],
+  "derived_decision": "surgery",
+  "clinical_prediction": null,
+  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
+  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
+}
