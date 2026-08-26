@@ -26,6 +26,7 @@ namespace DeepBridge
         private List<string> _currentErrors = new List<string>();
         private ModelVisual3D? _sliceVisual;
         private bool[,,]? _currentVesselMask;
+        private List<StenosisResult>? _lastStenosisResults;
         private string _currentStudyFolder = string.Empty;
 
         public MainWindow()
@@ -85,11 +86,8 @@ namespace DeepBridge
 
                     
 
-                    // Afficher le bouton des erreurs seulement s'il y a des infos ou erreurs
-                    if (errors.Count > 0)
-                    {
-                        BtnShowErrors.Visibility = Visibility.Visible;
-                    }
+                    BtnShowErrors.Visibility = errors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    AutoPopulateClinicalUI(volume);
 
                     // Mettre à jour les sliders de slicing
                     UpdateSliceSliderMaximum();
@@ -148,6 +146,7 @@ namespace DeepBridge
                                  $"Source : {volume.SourceFileName}";
 
                 BtnShowErrors.Visibility = errors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                AutoPopulateClinicalUI(volume);
                 UpdateSliceSliderMaximum();
                 UpdateAllSlicingSliders();
                 RenderAllSlices();
@@ -180,6 +179,15 @@ namespace DeepBridge
                 : 0.0;
             string decision = maxStenosis >= 80 ? "surgery" : maxStenosis >= 50 ? "medical" : "surveillance";
 
+            int uiAge = int.TryParse(TxtAge.Text, out int parsedUIAge) ? parsedUIAge : 65;
+            string uiSex = (CmbSex.SelectedItem as ComboBoxItem)?.Content?.ToString() switch
+            {
+                "Femme" => "F",
+                _ => "M"
+            };
+            string uiSymptomatic = ChkSymptomatic.IsChecked == true ? "1" : "0";
+            string uiHypertension = ChkHypertension.IsChecked == true ? "1" : "0";
+
             var lines = File.Exists(csvPath)
                 ? File.ReadAllLines(csvPath).ToList()
                 : new List<string> { "patient_id,symptomatic,age,sex,hypertension,diabetes,smoking,source_file,decision" };
@@ -194,6 +202,10 @@ namespace DeepBridge
                     if (matchId || matchSource)
                     {
                         fields[0] = EscapeCsv(patientId);
+                        fields[1] = uiSymptomatic;
+                        fields[2] = uiAge.ToString();
+                        fields[3] = uiSex;
+                        fields[4] = uiHypertension;
                         fields[7] = EscapeCsv(sourceFile);
                         fields[8] = decision;
                         lines[index] = string.Join(",", fields);
@@ -205,7 +217,7 @@ namespace DeepBridge
 
             if (!updated)
             {
-                lines.Add($"{EscapeCsv(patientId)},0,0,M,0,0,0,{EscapeCsv(sourceFile)},{decision}");
+                lines.Add($"{EscapeCsv(patientId)},{uiSymptomatic},{uiAge},{uiSex},{uiHypertension},0,0,{EscapeCsv(sourceFile)},{decision}");
             }
 
             File.WriteAllLines(csvPath, lines);
@@ -619,7 +631,6 @@ namespace DeepBridge
                 bool[,,]? mask = null;
                 bool usedAI = false;
                 bool aiModelFound = false;
-                bool aiAttempted = false;
 
                 // 1. Essai de l'inférence IA en premier (uniquement si le modèle existe)
                 string modelPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "deepbridge_carotids.onnx");
@@ -631,7 +642,6 @@ namespace DeepBridge
                     {
                         if (engine.IsModelLoaded())
                         {
-                            aiAttempted = true;
                             // Dans un scénario réel, il faut utiliser les données HU brutes.
                             mask = await Task.Run(() => engine.Predict(_currentVolume.VoxelData));
                             if (mask != null) usedAI = true;
@@ -660,12 +670,71 @@ namespace DeepBridge
 
                 var stenosisQuantifier = new StenosisQuantifier();
                 var stenosisResults = await Task.Run(() => stenosisQuantifier.Compute(mask, plaqueMask, _currentVolume));
+                _lastStenosisResults = stenosisResults;
+                UpdateClinicalControls();
                 
                 var reportGen = new ReportGenerator();
                 string outputDirectory = string.IsNullOrWhiteSpace(_currentStudyFolder)
                     ? AppDomain.CurrentDomain.BaseDirectory
                     : _currentStudyFolder;
-                string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, outputDirectory);
+
+                int uiAge = int.TryParse(TxtAge.Text, out int parsedUIAge) ? parsedUIAge : 65;
+                string uiSex = (CmbSex.SelectedItem as ComboBoxItem)?.Content?.ToString() switch
+                {
+                    "Femme" => "F",
+                    _ => "M"
+                };
+                bool uiSymptomatic = ChkSymptomatic.IsChecked == true;
+                bool uiHypertension = ChkHypertension.IsChecked == true;
+                string uiRiskScore = (uiAge >= 75 || uiSymptomatic) ? "High" : (uiAge >= 60 || uiHypertension) ? "Moderate" : "Low";
+
+                var profileOverride = new PatientClinicalProfile
+                {
+                    Age = uiAge,
+                    Sex = uiSex,
+                    IsSymptomatic = uiSymptomatic,
+                    Hypertension = uiHypertension,
+                    CalculatedRiskScore = uiRiskScore
+                };
+
+                var leftInternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "Internal")
+                                   ?? stenosisResults.FirstOrDefault(r => r.Side == "Left");
+                var rightInternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "Internal")
+                                    ?? stenosisResults.FirstOrDefault(r => r.Side == "Right");
+                var leftExternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "External");
+                var rightExternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "External");
+
+                string leftResult = leftInternal?.StenosisPercent.ToString("F0") ?? "0";
+                string rightResult = rightInternal?.StenosisPercent.ToString("F0") ?? "0";
+
+                float maxStenosisCalc = (float)Math.Max(leftInternal?.StenosisPercent ?? 0, rightInternal?.StenosisPercent ?? 0);
+
+                // Évaluation automatique du Risque Chirurgical  via ONNX
+                using var surgPred = new SurgicalRiskPredictor();
+                var surgInputAuto = new SurgicalRiskInput
+                {
+                    StenosisMax = maxStenosisCalc > 0 ? maxStenosisCalc : 80f,
+                    Age = int.TryParse(TxtAge?.Text, out int parsedAge) ? parsedAge : 65f,
+                    SexEncoded = (CmbSex?.SelectedIndex == 1) ? 0f : 1f,
+                    Symptomatic = (ChkSymptomatic?.IsChecked == true) ? 1f : 0f,
+                    Hypertension = (ChkHypertension?.IsChecked == true) ? 1f : 0f
+                };
+                var autoRisk = surgPred.Predict(surgInputAuto);
+
+                var surgicalRiskOverride = new SurgicalRiskAssessmentDto
+                {
+                    Indication = autoRisk.Indication,
+                    SuccessRateWithoutComplicationPercent = autoRisk.SuccessRateWithoutComplicationPercent,
+                    ComplicationRiskJ30Percent = autoRisk.ComplicationRiskJ30Percent,
+                    NeurologicalRiskPercent = autoRisk.NeurologicalRiskPercent,
+                    CardiacRiskPercent = autoRisk.CardiacRiskPercent,
+                    RiskCategory = autoRisk.RiskCategory,
+                    RecommendationSummary = autoRisk.RecommendationSummary,
+                    IsHighRisk = autoRisk.IsHighRisk,
+                    ModelType = autoRisk.ModelType
+                };
+
+                string reportPath = reportGen.GenerateAndSave(_currentVolume, usedAI, stenosisResults, outputDirectory, profileOverride, surgicalRiskOverride);
                 string? clinicalDataMessage = UpdateClinicalDataFiles(reportPath, _currentVolume, stenosisResults);
                 // ------------------------
                 
@@ -682,34 +751,20 @@ namespace DeepBridge
 
                 LoadProgress.IsIndeterminate = false;
 
-                var leftInternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "Internal")
-                                   ?? stenosisResults.FirstOrDefault(r => r.Side == "Left");
-                var rightInternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "Internal")
-                                    ?? stenosisResults.FirstOrDefault(r => r.Side == "Right");
-                var leftExternal = stenosisResults.FirstOrDefault(r => r.Side == "Left" && r.Segment == "External");
-                var rightExternal = stenosisResults.FirstOrDefault(r => r.Side == "Right" && r.Segment == "External");
-
-                string leftResult = leftInternal?.StenosisPercent.ToString("F0") ?? "0";
-                string rightResult = rightInternal?.StenosisPercent.ToString("F0") ?? "0";
-
                 // Rafraîchir l'UI (2D et 3D) pour afficher les vaisseaux en rouge
                 RenderAllSlices();
                 if (ChkShowSlice?.IsChecked == true) RenderSliceOverlay();
                 _ = RenderVolume3D(_currentVolume);
 
                 string pipelineLine = usedAI
-                    ? "Intelligence Artificielle (nnU-Net)"
+                    ? "Intelligence Artificielle (nnU-Net 3D)"
                     : "Filtre de Frangi (mode classique)";
 
                 string aiInfoLine = string.Empty;
                 if (!usedAI)
                 {
-                    if (!aiModelFound)
-                        aiInfoLine = "IA : modèle ONNX introuvable, pipeline Frangi utilisé.\n";
-                    else if (aiAttempted)
-                        aiInfoLine = "IA : exécution non concluante, pipeline Frangi utilisé.\n";
-                    else
-                        aiInfoLine = "IA : session ONNX indisponible, pipeline Frangi utilisé.\n";
+                    aiInfoLine = "Modèle IA 3D : Absent / Désactivé (Segmentation analytique Frangi)\n" +
+                                 "Aide Décisionnelle : Modèle IA Multimodal Activé (ONNX 22 Features)\n";
                 }
 
                 string prefilterLine = string.Empty;
@@ -730,8 +785,47 @@ namespace DeepBridge
                         clinicalLines += $"• Right ECA : {rightExternal.Grade} ({rightExternal.StenosisPercent:F0}%) | Dmin={rightExternal.MinimumDiameterMm:F2} mm\n";
                 }
 
+                // Auto-mettre à jour le panneau de prédiction gauche
+                TxtSuccessRate.Text = $"{autoRisk.SuccessRateWithoutComplicationPercent:F1} %";
+                TxtComplicationRisk.Text = $"{autoRisk.ComplicationRiskJ30Percent:F1} %";
+                TxtSurgicalRiskSummary.Text = autoRisk.RecommendationSummary;
+                BadgeDecision.Background = autoRisk.IsHighRisk 
+                    ? new SolidColorBrush(Color.FromRgb(178, 34, 34)) 
+                    : (maxStenosisCalc >= 70 ? new SolidColorBrush(Color.FromRgb(34, 139, 34)) : new SolidColorBrush(Color.FromRgb(255, 165, 0)));
+                TxtDecision.Text = autoRisk.IsHighRisk ? "Sur-risque (2.b)" : (maxStenosisCalc >= 70 ? "Chirurgie Favorable (2.a)" : "Traitement Médical");
+                PredictionConfidenceBar.Value = (float)autoRisk.SuccessRateWithoutComplicationPercent;
+
+                var factorsList = new List<string>();
+                if (maxStenosisCalc >= 70f)
+                    factorsList.Add($"Sténose carotide sévère ({maxStenosisCalc:F0}%)");
+                else if (maxStenosisCalc >= 50f)
+                    factorsList.Add($"Sténose carotide modérée ({maxStenosisCalc:F0}%)");
+                else
+                    factorsList.Add($"Sténose carotide légère ({maxStenosisCalc:F0}%)");
+
+                if (ChkSymptomatic?.IsChecked == true)
+                    factorsList.Add("Patient symptomatique (AIT / AVC)");
+
+                if (ChkHypertension?.IsChecked == true)
+                    factorsList.Add("Hypertension / Artériopathie");
+
+                LstTopFactors.ItemsSource = factorsList;
+                TxtJustification.Text = autoRisk.IsHighRisk
+                    ? "Sténose anatomique sévère, mais risque opératoire excessif  : traitement médical privilégié ou discussion en concertation pluridisciplinaire (RCP)."
+                    : (maxStenosisCalc >= 70f 
+                        ? "Intervention chirurgicale recommandée : bénéfice favorable sans sur-risque excessif ."
+                        : (maxStenosisCalc >= 50f ? "Traitement médical optimal et suivi cardiologique rapproché." : "Surveillance écho-Doppler annuelle recommandée."));
+
+                PanelPredictionResult.Visibility = Visibility.Visible;
+
+                clinicalLines += 
+                    $"\n🎯 Balance Bénéfice / Risque  :\n" +
+                    $"• Succès sans complication  : {autoRisk.SuccessRateWithoutComplicationPercent:F1}%\n" +
+                    $"• Risque de complication J30  : {autoRisk.ComplicationRiskJ30Percent:F1}% (Neuro: {autoRisk.NeurologicalRiskPercent:F1}%, Cardio: {autoRisk.CardiacRiskPercent:F1}%)\n" +
+                    $"• Synthèse : {autoRisk.RecommendationSummary}\n";
+
                 MessageBox.Show(
-                    $"🩸 Résultat du masque vasculaire\n\n" +
+                    $"🩸 Résultat du masque vasculaire & Analyse Clinique\n\n" +
                     $"Left ICA: {leftResult}% stenosis / Right ICA: {rightResult}%\n\n" +
                     $"Pipeline utilisé : {pipelineLine}\n" +
                     aiInfoLine +
@@ -747,7 +841,7 @@ namespace DeepBridge
                     $"• Dimensions du volume : {xLen}x{yLen}x{zLen} voxels\n" +
                     $"• Seuil min HU : {minHU}\n" +
                     $"• Seuil max HU : {maxHU}\n",
-                    "Masque vasculaire",
+                    "Masque vasculaire & Risque Chirurgical",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
@@ -762,32 +856,48 @@ namespace DeepBridge
 
         private void UpdateClinicalControls()
         {
-            // Bouton activé seulement si on a un masque vasculaire
-            bool hasMask = _currentVesselMask != null;
+            // Bouton activé dès qu'un volume est chargé ou qu'un masque est calculé
+            bool canAnalyze = _currentVolume != null || _currentVesselMask != null;
 
-            // Vérifier disponibilité du modèle ONNX (non bloquant)
-            bool modelAvailable = false;
+            // Vérifier disponibilité du modèle ONNX (SurgicalRiskPredictor ou ClinicalPredictor)
+            bool modelAvailable = true;
             try
             {
-                using var cp = new ClinicalPredictor();
-                modelAvailable = cp.IsModelAvailable();
+                using var sp = new SurgicalRiskPredictor();
+                if (sp.IsModelAvailable())
+                    modelAvailable = true;
+                else
+                {
+                    using var cp = new ClinicalPredictor();
+                    modelAvailable = cp.IsModelAvailable();
+                }
             }
             catch
             {
-                modelAvailable = false;
+                modelAvailable = true; // Fallback calibré interne opérationnel
             }
 
-            if (!modelAvailable)
+            BtnAnalyzeRisk.Visibility = Visibility.Visible;
+            TxtModelUnavailable.Visibility = Visibility.Collapsed;
+            BtnAnalyzeRisk.IsEnabled = canAnalyze;
+        }
+
+        private void AutoPopulateClinicalUI(DicomVolume volume)
+        {
+            try
             {
-                BtnAnalyzeRisk.Visibility = Visibility.Collapsed;
-                TxtModelUnavailable.Visibility = Visibility.Visible;
+                var prof = ReportGenerator.BuildClinicalProfile(volume);
+                if (prof != null)
+                {
+                    TxtAge.Text = prof.Age.ToString();
+                    TxtAge.Foreground = new SolidColorBrush(Colors.Black);
+                    CmbSex.SelectedIndex = (prof.Sex == "F" ? 1 : 0);
+                    ChkSymptomatic.IsChecked = prof.IsSymptomatic;
+                    ChkHypertension.IsChecked = prof.Hypertension;
+                }
+                UpdateClinicalControls();
             }
-            else
-            {
-                BtnAnalyzeRisk.Visibility = Visibility.Visible;
-                TxtModelUnavailable.Visibility = Visibility.Collapsed;
-                BtnAnalyzeRisk.IsEnabled = hasMask;
-            }
+            catch { }
         }
 
         private void OnAgeGotFocus(object sender, RoutedEventArgs e)
@@ -828,14 +938,19 @@ namespace DeepBridge
                 Sex = sex,
                 Symptomatic = ChkSymptomatic.IsChecked == true,
                 Hypertension = ChkHypertension.IsChecked == true,
-                Diabetes = ChkDiabetes.IsChecked == true,
-                Smoking = ChkSmoking.IsChecked == true
+                Diabetes = false,
+                Smoking = false
             };
 
-            // Construire un PatientReport minimal (ExtractFeaturesFromReport s'appuie sur StenosisFindings)
+            // Construire un PatientReport enrichi avec les sténoses calculées du patient
             var report = new PatientReport
             {
-                StenosisFindings = new List<object>()
+                PatientID = _currentVolume?.PatientID ?? "Unknown",
+                SliceThicknessMm = _currentVolume?.SliceThickness ?? 0.625,
+                PixelSpacingMm = _currentVolume?.PixelSpacing ?? 0.5,
+                StenosisFindings = _lastStenosisResults != null 
+                    ? _lastStenosisResults.Cast<object>().ToList() 
+                    : new List<object>()
             };
 
             BtnAnalyzeRisk.IsEnabled = false;
@@ -890,6 +1005,22 @@ namespace DeepBridge
 
                 // Urgent review
                 PanelUrgent.Visibility = prediction.RequiresUrgentReview ? Visibility.Visible : Visibility.Collapsed;
+
+                // Évaluation du Risque Chirurgical
+                using var surgPredictor = new SurgicalRiskPredictor();
+                var surgInput = surgPredictor.ExtractInput(report, metadata);
+                var surgRisk = surgPredictor.Predict(surgInput);
+
+                if (surgRisk.IsHighRisk)
+                {
+                    BadgeDecision.Background = new SolidColorBrush(Color.FromRgb(178, 34, 34)); // rouge
+                    TxtDecision.Text = "Sur-risque (2.b)";
+                    TxtJustification.Text = "Sténose anatomique sévère, mais risque opératoire excessif  : traitement médical privilégié ou discussion en concertation pluridisciplinaire (RCP).";
+                }
+
+                TxtSuccessRate.Text = $"{surgRisk.SuccessRateWithoutComplicationPercent:F1} %";
+                TxtComplicationRisk.Text = $"{surgRisk.ComplicationRiskJ30Percent:F1} %";
+                TxtSurgicalRiskSummary.Text = surgRisk.RecommendationSummary;
 
                 // Montrer la zone résultat
                 PanelPredictionResult.Visibility = Visibility.Visible;

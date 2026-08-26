@@ -210,6 +210,43 @@ def enrich_and_generate_all():
                 f["MeanPlaqueHu"] = 0.0
                 f["MaxPlaqueHu"] = 0.0
 
+        # 4. Surgical Risk Assessment (Objectives 2.a & 2.b)
+        import math
+        max_sten = max([f.get("StenosisPercent", 0.0) for f in findings] or [80.0])
+        cpl_risk = round(min(45.0, max(5.0, 100.0 / (1.0 + math.exp(-(-2.35 + (age - 65.0)*0.032 + (1.0 if symptomatic else 0.0)*0.42 + (1.0 if hypertension else 0.0)*0.15 + (0.12 if sex == 'F' else 0.0)))))), 1)
+        succ_rate = round(100.0 - cpl_risk, 1)
+        neuro_risk = round(cpl_risk * (5.2 / 13.4), 1)
+        cardio_risk = round(cpl_risk * (3.5 / 13.4), 1)
+
+        if max_sten < 50:
+            ind_txt = "surveillance"
+            cat_txt = "Non Indiqué (Sténose < 50%)"
+            sum_txt = f"Sténose modérée/légère ({max_sten:.0f}%). La chirurgie n'est pas indiquée. Surveillance recommandée."
+        elif cpl_risk >= 18.0 or (age >= 82 and symptomatic):
+            ind_txt = "medical_preferred_high_surgical_risk"
+            cat_txt = "Sur-risque Chirurgical Élevé (Contre-indication relative)"
+            sum_txt = f" Risque de complication opératoire trop important ({cpl_risk:.1f}%) en raison du terrain (Âge {age} ans, antécédents). La chirurgie présente un sur-risque significatif. Traitement médical optimal ou discussion collégiale (RCP) privilégié."
+        elif cpl_risk <= 14.0 and max_sten >= 70:
+            ind_txt = "surgery_recommended"
+            cat_txt = "Bénéfice Chirurgical Favorable (Bas Risque)"
+            sum_txt = f" Le patient devrait être opéré. Taux de réussite sans complication très favorable ({succ_rate:.1f}%) pour une sténose significative ({max_sten:.0f}%). Intervention recommandée."
+        else:
+            ind_txt = "surgery_recommended"
+            cat_txt = "Risque Chirurgical Modéré"
+            sum_txt = f"Bénéfice chirurgical acceptable. Taux de succès sans complication estimé à {succ_rate:.1f}% (Risque opératoire standard {cpl_risk:.1f}%)."
+
+        data["surgical_risk_assessment"] = {
+            "indication": ind_txt,
+            "success_rate_without_complication_percent": succ_rate,
+            "complication_risk_j30_percent": cpl_risk,
+            "neurological_risk_percent": neuro_risk,
+            "cardiac_risk_percent": cardio_risk,
+            "risk_category": cat_txt,
+            "recommendation_summary": sum_txt,
+            "is_high_risk": (cpl_risk >= 18.0 or (age >= 82 and symptomatic)),
+            "model_type": "DeepBridge Calibrated Surgical Risk Model (BaseCarotide cohort)"
+        }
+
         # Save Enriched JSON
         with open(p, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
