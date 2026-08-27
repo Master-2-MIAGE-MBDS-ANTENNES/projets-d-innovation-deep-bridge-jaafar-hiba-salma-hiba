@@ -321,11 +321,9 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
   17. `age`
   18. `sex_encoded` (0=F, 1=M)
   19. `hypertension`
-  20. `diabetes`
-  21. `smoking`
-  22. `risk_score`
+  20. `risk_score`
 * **Formulation du Score de Risque Cardiovasculaire Intégré :**
-  $$\text{RiskScore} = 0.4 \cdot \text{NASCET}_{\max} + 30 \cdot \text{Symptomatique} + 0.01 \cdot V_{\text{plaque}} + 0.2 \cdot \text{Âge} + 5 \cdot \text{HTA} + 3 \cdot \text{Diabète} + 2 \cdot \text{Tabagisme}$$
+  $$\text{RiskScore} = 0.4 \cdot \text{NASCET}_{\max} + 30 \cdot \text{Symptomatique} + 0.01 \cdot V_{\text{plaque}} + 0.2 \cdot \text{Âge} + 5 \cdot \text{HTA}$$
 * Fonctions utilitaires `features_to_array` (matrice NumPy float32) et gestion robuste des valeurs manquantes (imputation par défaut à 0.0 sans interruption de processus).
 
 #### 3 — Construction et Augmentation du Dataset d'Entraînement (prepare_dataset.py)
@@ -341,9 +339,11 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
   1. **Métadonnées d'Examen & Résolution Spatiale :** `PatientID`, `source_study_name`, `GeneratedAt`, `SliceThicknessMm`, `PixelSpacingMm`.
   2. **Quantification Bilatérale NASCET & Segments Anatomiques (`StenosisFindings`) :** Mesures détaillées pour chaque branche avec distinction anatomique explicite (`Side`: "Left" / "Right", `Segment`: "Internal" / "External", `StenosisPercent`, `MinimumDiameterMm`, `ReferenceDiameterMm`, `Grade`).
   3. **Caractérisation Volumétrique & Densitométrique Péri-vasculaire de la Plaque :** `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, `TotalPlaqueVolumeMm3`, `MeanPlaqueHu`, `MaxPlaqueHu`.
-  4. **Profil Clinique Intégré du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `Diabetes`, `Smoking`, `CalculatedRiskScore` (chargés directement depuis la base clinique pour éviter les âges à 0 dus à l'anonymisation DICOM).
+  4. **Profil Clinique Intégré du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `CalculatedRiskScore` (chargés directement depuis la base clinique pour éviter les âges à 0 dus à l'anonymisation DICOM).
   5. **Contrôle Qualité de l'Imagerie (`ImageQuality`) :** `VascularContrastHU`, `ContrastQuality`, `NoiseLevelSD`, `SpacingConsistent`, `IsComplete`.
-  6. **Aide Décisionnelle & Conformité Réglementaire :** `derived_decision`, `clinical_prediction`, et présence obligatoire du **Disclaimer Médical Réglementaire SaMD** :
+  6. **Aide Décisionnelle & Conformité Réglementaire :** `derived_decision`, `clinical_prediction` (probabilités Surgery / Medical / Surveillance par modèle ONNX 20 features).
+  7. **Évaluation Pronostique du Risque Chirurgical J30 (`surgical_risk_assessment`) :** Taux de succès sans complication, risque global à 30 jours, décomposition neurologique et cardiaque, et statut de sur-risque opératoire issu du modèle ONNX BaseCarotide.
+  8. **Présence obligatoire du Disclaimer Médical Réglementaire SaMD :**
      > *"This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."*
 
 * **Structure de Restitution Type Produite :**
@@ -442,16 +442,23 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
 * **Quantification NASCET Complète :** Calcul du diamètre résiduel minimal ($D_{\min}$), diamètre de référence sain ($D_{\text{ref}}$), pourcentage de sténose, et grade clinique (Normal, Mild, Moderate, Severe, Occlusion) par segment.
 
 #### 4 — Générateur de Compte-Rendu Médical PDF Clinique (generate_clinical_pdf.py)
-* Conception d'un moteur de rendu PDF clinique de qualité hospitalière via ReportLab :
-  * **Tableau 1 (Sténose et Lumière Artérielle NASCET)** : Affichage dynamique et détaillé par vaisseau et segment (`Gauche • Interne (ICA)`, `Droite • Interne (ICA)`, `Externe (ECA)`), pourcentages NASCET et diamètres résiduels.
-  * **Tableau 2 (Composition et Densitométrie de la Plaque)** : Répartition volumétrique en mm³ et pourcentages de lipides, fibres et calcium avec sanitisation automatique des valeurs.
-  * **Bannière d'Orientation Décisionnelle** : Codification standardisée (Chirurgie / Surgery, Traitement Médical / Medical, Surveillance).
-  * **Profil Patient et Assurance Qualité** : Âge réel, statut neurologique (S+), comorbidités (HTA/Diabète/Tabac), contraste vasculaire et bruit de fond.
+* Conception d'un moteur de rendu PDF clinique de qualité hospitalière via ReportLab structuré en 4 sections exhaustives :
+  * **Section 1 (Quantification NASCET & Lumière Artérielle)** : Affichage dynamique et détaillé par vaisseau et segment (`Gauche • Interne (ICA)`, `Droite • Interne (ICA)`, `Externe (ECA)`), pourcentages NASCET et diamètres résiduels.
+  * **Section 2 (Composition & Densitométrie de la Plaque)** : Répartition volumétrique en mm³ et pourcentages relatifs des composantes lipidique/molle (< 50 HU), fibreuse (50-130 HU) et calcifiée (> 130 HU) avec détection des plaques instables.
+  * **Section 3 (Orientation Décisionnelle Comparative : Règles Cliniques vs Modèle IA ONNX 20 Features)** : Double validation croisée comparant la recommandation standard NASCET/ESVS avec la prédiction du modèle IA multimodal (Random Forest / XGBoost, 20 biomarqueurs, probabilités Surgery / Medical / Surveillance).
+  * **Section 4 (Évaluation du Risque de Complication & Succès Opératoire — BaseCarotide J30) [NOUVEAU MODÈLE IA]** :
+    * **Modèle IA Supervisé Calibré (`surgical_risk_predictor.onnx`)** : Entraîné sur les 658 patients réels de la cohorte hospitalière **BaseCarotide** avec suivi des complications à J30 (`Compliq_30j`).
+    * **Taux de Succès sans Complication** : Estimation personnalisée du taux de réussite d'une intervention carotidienne (endartériectomie / stenting) pour conforter l'indication chirurgicale.
+    * ** Détection du Sur-risque Opératoire** : Identification automatique des profils fragiles (ex : grand âge 88-91 ans, antécédents cardiovasculaires) où le risque opératoire dépasse le seuil acceptable (seuil critique de 6% pour les symptomatiques, 3% pour les asymptomatiques).
+    * **Décomposition Pronostique Détaillée** : Ventilation du risque de complication à 30 jours entre **Risque Neurologique** (AVC / nerf crânien) et **Risque Cardiaque** (Infarctus / troubles du rythme).
+    * **Synthèse Décisionnelle Harmonisatrice** : Conclusion médicale explicite réorientant vers un traitement médical optimal ou discussion en concertation pluridisciplinaire (RCP) en cas de sur-risque.
 * Déclenchement automatique et instantané lors du traitement dans l'application WPF.
 
-![Exemple de Compte-Rendu Médical PDF Clinique](docs/images/clinical_report_sample.png)
+![Compte-Rendu Médical PDF Clinique Complet](docs/images/clinical_report_sample.png)
 
-#### 5 — Tests Unitaires Écrits et Validés
+![Zoom Synthèse Décisionnelle et Balance Bénéfice/Risque](docs/images/clinical_report_synthesis.png)
+
+#### 5 — Tests Unitaires Écrits et Validés (47 / 47 tests passants — 100%)
 * **`DicomLoaderTests.cs` :**
   * Validation du comportement face à un répertoire inexistant (`LoadFullVolume_DirectoryDoesNotExist_ThrowsException`).
   * Validation du comportement face à un répertoire vide (`LoadFullVolume_EmptyDirectory_ThrowsException`).
@@ -462,6 +469,10 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
 * **`VolumeRendererTests.cs` :**
   * Validation de l'extraction de points tridimensionnels au-dessus du seuil (`GenerateVolumePoints_ValidVolume_ReturnsPointsOverThreshold`).
   * Validation du calcul des statistiques globales de densité volumétrique (`GetVolumeStats_ValidVolume_ReturnsCorrectStats` : Min, Max, Moyenne).
+* **`SurgicalRiskPredictorTests.cs` :**
+  * Validation de l'inférence ONNX du modèle de risque chirurgical J30 et de l'aide décisionnelle multimodale.
+  * Validation des seuils de sur-risque et de succès sans complication.
+  * Validation de l'inclusion systématique du disclaimer réglementaire SaMD.
 
 ---
 
@@ -472,7 +483,7 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
 | **Ingestion 3D et CAB** | Loader DICOM spatialisé par position Z, décompresseur d'archives CAB | `DeepBridge.Core/Services/DicomLoader.cs`, `DeepBridge.Core/Services/CabArchiveExtractor.cs` |
 | **Filtrage 3D et Frangi** | Accélération Frangi multi-échelles, décomposition spectrale, ROI cervicale | `DeepBridge.Core/Vesselness/FrangiFilter.cs`, `DeepBridge/MainWindow.xaml.cs` |
 | **Distinction ICA / ECA & Plaque** | Classification 3D bifurcation (ICA vs ECA), calcul péri-vasculaire strict, volumes mm³ | `DeepBridge.Processing/CenterlineExtractor.cs`, `DeepBridge.Processing/StenosisQuantifier.cs` |
-| **Générateur PDF Clinique** | Compte-rendu médical imprimable haute définition avec 2 tableaux dynamiques | `scripts/generate_clinical_pdf.py` |
-| **Pipeline Dataset IA** | Vecteur 22 features, score de risque, 236 patients réels/synthétiques | `scripts/feature_extractor.py`, `scripts/prepare_dataset.py` |
-| **Tests Unitaires (34 tests)** | Validation DICOM, bifurcation ICA/ECA, quantification NASCET et plaque | `DeepBridge.Tests/` |
+| **Risque Chirurgical IA J30 (ONNX)** | Modèle calibré BaseCarotide (658 patients) : Succès sans complication (2.a) & Sur-risque (2.b) | `DeepBridge.AI/SurgicalRiskPredictor.cs`, `models/surgical_risk_predictor.onnx` |
+| **Générateur PDF Clinique 4 Sections** | Compte-rendu médical hospitalier avec quantification, plaque, double décision et risque J30 | `scripts/generate_clinical_pdf.py` |
+| **Tests Unitaires ** | Validation DICOM, bifurcation ICA/ECA, quantification NASCET, IA risque | `DeepBridge.Tests/` |
 

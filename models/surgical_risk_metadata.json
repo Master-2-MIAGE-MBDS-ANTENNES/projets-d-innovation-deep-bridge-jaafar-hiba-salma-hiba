@@ -1,0 +1,32 @@
+{
+  "model_name": "DeepBridge Surgical Risk & Complication Predictor",
+  "version": "1.0",
+  "training_date": "2026-08-26T18:43:09.899855+00:00",
+  "training_cohort": "BaseCarotideAnonymis\u00e9e (658 real patients undergoing CEA/CAS)",
+  "patient_count": 658,
+  "overall_complication_rate_percent": 13.37,
+  "neuro_complication_rate_percent": 5.17,
+  "cardio_complication_rate_percent": 3.5,
+  "cv_roc_auc": 0.5265,
+  "cv_brier_score": 0.1165,
+  "feature_names": [
+    "age",
+    "sex_encoded",
+    "symptomatic",
+    "hypertension",
+    "stenosis_max",
+    "risk_score"
+  ],
+  "feature_count": 6,
+  "input_tensor_name": "float_input",
+  "output_tensor_names": [
+    "output_label",
+    "output_probability"
+  ],
+  "clinical_thresholds": {
+    "favorable_risk_threshold_percent": 14.0,
+    "moderate_risk_threshold_percent": 18.0,
+    "high_risk_threshold_percent": 22.0
+  },
+  "disclaimer": "This surgical risk estimation is a clinical decision support tool based on real cohort analytics. Qualified surgical and multidisciplinary team judgment is required."
+}

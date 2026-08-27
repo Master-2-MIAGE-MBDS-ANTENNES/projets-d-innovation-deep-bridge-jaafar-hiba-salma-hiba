@@ -99,15 +99,19 @@ namespace DeepBridge.AI
         private List<string> _featureNames = new();
 
         private bool _disposed;
+        private readonly bool _isExplicitPath;
 
         /// <summary>
         /// Default constructor: loads model from "models/clinical_predictor.onnx" relative to AppDomain base.
         /// </summary>
         public ClinicalPredictor()
-            : this(
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor.onnx"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor_metadata.json"))
-        { }
+        {
+            _isExplicitPath = false;
+            _modelPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor.onnx");
+            _metadataPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor_metadata.json");
+            TryLoadMetadata();
+            TryLoadSession();
+        }
 
         /// <summary>
         /// Initialises the predictor with explicit paths to the model and metadata files.
@@ -116,6 +120,7 @@ namespace DeepBridge.AI
         /// <param name="metadataPath">Path to metadata JSON (may be null or missing).</param>
         public ClinicalPredictor(string modelPath, string metadataPath)
         {
+            _isExplicitPath = true;
             _modelPath = modelPath ?? string.Empty;
             _metadataPath = metadataPath ?? Path.Combine(Path.GetDirectoryName(_modelPath) ?? ".", "clinical_predictor_metadata.json");
             TryLoadMetadata();
@@ -393,9 +398,9 @@ namespace DeepBridge.AI
                     int label = TryGetInt(el, "label", "Label");
 
                     float nascet = TryGetFloat(el, "nascet_percent", "NASCETPercent", "StenosisPercent");
-                    float vol = TryGetFloat(el, "calcification_volume_mm3", "VolumeMm3");
-                    float meanHu = TryGetFloat(el, "calcification_density_mean_hu", "DensityMeanHu");
-                    float maxHu = TryGetFloat(el, "calcification_density_max_hu", "DensityMaxHu");
+                    float vol = TryGetFloat(el, "calcification_volume_mm3", "VolumeMm3", "CalcifiedVolumeMm3", "TotalPlaqueVolumeMm3");
+                    float meanHu = TryGetFloat(el, "calcification_density_mean_hu", "DensityMeanHu", "MeanPlaqueHu");
+                    float maxHu = TryGetFloat(el, "calcification_density_max_hu", "DensityMaxHu", "MaxPlaqueHu");
 
                     string grade = TryGetString(el, "grade", "Grade") ?? "";
                     int gradeVal = grade.ToLowerInvariant() switch
@@ -485,10 +490,21 @@ namespace DeepBridge.AI
         {
             try
             {
-                if (!File.Exists(_metadataPath))
-                    return;
+                var candidatePaths = new[]
+                {
+                    _metadataPath,
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor_metadata.json"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "clinical_predictor_metadata.json"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "models", "clinical_predictor_metadata.json"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "models", "clinical_predictor_metadata.json"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "models", "clinical_predictor_metadata.json"),
+                    Path.Combine(Directory.GetCurrentDirectory(), "models", "clinical_predictor_metadata.json")
+                };
 
-                string raw = File.ReadAllText(_metadataPath);
+                string? resolved = candidatePaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+                if (resolved == null) return;
+
+                string raw = File.ReadAllText(resolved);
                 using var doc = JsonDocument.Parse(raw);
                 var root = doc.RootElement;
 
@@ -521,7 +537,28 @@ namespace DeepBridge.AI
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(_modelPath) || !File.Exists(_modelPath))
+                string? resolvedPath = null;
+                if (_isExplicitPath)
+                {
+                    if (!string.IsNullOrWhiteSpace(_modelPath) && File.Exists(_modelPath))
+                        resolvedPath = _modelPath;
+                }
+                else
+                {
+                    var candidatePaths = new[]
+                    {
+                        _modelPath,
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", "clinical_predictor.onnx"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "clinical_predictor.onnx"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "models", "clinical_predictor.onnx"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "models", "clinical_predictor.onnx"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "models", "clinical_predictor.onnx"),
+                        Path.Combine(Directory.GetCurrentDirectory(), "models", "clinical_predictor.onnx")
+                    };
+                    resolvedPath = candidatePaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+                }
+
+                if (resolvedPath == null)
                 {
                     Log($"[ClinicalPredictor] Model file not found: {_modelPath}");
                     _session = null;
@@ -530,8 +567,8 @@ namespace DeepBridge.AI
 
                 var options = new SessionOptions();
                 options.LogVerbosityLevel = 0;
-                _session = new InferenceSession(_modelPath, options);
-                Log($"[ClinicalPredictor] Model loaded: {_modelPath}");
+                _session = new InferenceSession(resolvedPath, options);
+                Log($"[ClinicalPredictor] Model loaded: {resolvedPath}");
             }
             catch (Exception ex)
             {

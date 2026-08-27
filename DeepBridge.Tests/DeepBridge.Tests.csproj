@@ -5,6 +5,7 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,7 @@
     <ProjectReference Include="..\DeepBridge.Core\DeepBridge.Core.csproj" />
     <ProjectReference Include="..\DeepBridge.Processing\DeepBridge.Processing.csproj" />
     <ProjectReference Include="..\DeepBridge.AI\DeepBridge.AI.csproj" />
+    <ProjectReference Include="..\DeepBridge\DeepBridge.csproj" />
   </ItemGroup>
 
 </Project>

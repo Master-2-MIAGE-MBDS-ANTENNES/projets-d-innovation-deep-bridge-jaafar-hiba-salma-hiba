@@ -15,11 +15,7 @@ namespace DeepBridge.Tests
         [TestInitialize]
         public void Setup()
         {
-            _testFolder = Path.Combine(Path.GetTempPath(), "DeepBridgeTestDicomDir");
-            if (Directory.Exists(_testFolder))
-            {
-                Directory.Delete(_testFolder, true);
-            }
+            _testFolder = Path.Combine(Path.GetTempPath(), "DeepBridgeTestDicomDir_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_testFolder);
         }
 
