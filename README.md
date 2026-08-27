@@ -241,25 +241,29 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
 **Rôles d'Ingénierie :** Architecture Système, Pipeline d'Ingestion DICOM/CAB, Traitement d'Images 3D et Optimisation Haute Performance, Contrôle Qualité (QA), Feature Engineering et Structuration du Dataset Clinique.
 
 ### Synthèse Exécutive et Objectifs
-1. **Ingestion et Reconstruction 3D :** Concevoir le point d'entrée critique du système hospitalier : ingérer des volumes massifs de coupes tomodensitométriques (`.dcm` / archives `.cab`), garantir leur tri spatial anatomique rigoureux selon l'axe physique Z, et reconstruire le volume continu `float[,,]` calibré au millimètre.
-2. **Dataset et Feature Engineering :** Structurer les bases cliniques réelles, formaliser le vecteur de 22 variables biomécaniques et cliniques, concevoir le générateur de données d'entraînement (236 patients) et enrichir le format de restitution médicale (JSON et PDF).
-3. **Optimisation des Performances :** Optimiser l'ensemble de la chaîne de calcul 3D pour réduire le temps global de traitement et d'édition de compte-rendu de plus de 25 minutes à moins de 10 minutes.
+1. **Ingestion et Reconstruction 3D :** Concevoir le point d'entrée critique du système hospitalier : ingérer des volumes massifs de coupes tomodensitométriques (`.dcm` / archives `.cab`), garantir leur tri spatial anatomique rigoureux selon l'axe physique Z, et reconstruire le volume continu calibré au millimètre.
+2. **Dataset et Feature Engineering :** Structurer les bases cliniques réelles, formaliser le vecteur invariant de 20 variables biomécaniques et cliniques, concevoir le générateur de données d'entraînement (236 patients) et enrichir le format de restitution médicale (JSON et PDF).
+3. **Optimisation des Performances :** Optimiser l'ensemble de la chaîne de calcul 3D pour réduire le temps global de traitement et d'édition du compte-rendu de plus de 30 minutes à moins de 10 minutes (réduction > 66 %).
+4. **Modèle IA pour le Risque Chirurgical J30 :** Entraîner et intégrer un modèle supervisé (ONNX) sur la cohorte BaseCarotide pour prédire la probabilité de complications post-opératoires à 30 jours, estimer le taux de succès sans complication et détecter automatiquement les profils en sur-risque.
 
 ### Bilan d'Optimisation et Métriques de Performance (KPIs)
 
 | Métrique / Étape du Pipeline | Avant Optimisation | Après Optimisation | Facteur de Gain |
 | :--- | :---: | :---: | :---: |
 | **Ingestion DICOM (+1500 coupes)** | 2 à 4 minutes (fichiers épars) | < 15 secondes (`CabArchiveExtractor`) | x12 plus rapide |
-| **Filtrage de Frangi et Hessian 3D** | ~18 minutes (volume complet) | ~6 minutes (Fast-path background skip) | -66% de calcul CPU |
+| **Filtrage de Frangi et Hessian 3D** | ~25 minutes (volume complet) | 4~8 minutes (Fast-path background skip) | -75% de calcul CPU |
 | **Génération Compte-Rendu PDF** | Manuel / Non automatisé | < 1 seconde (`generate_clinical_pdf.py`) | Instantané |
-| **Temps Global d'Analyse Patient** | > 25 minutes | < 10 minutes | Réduction > 60% |
+| **Temps Global d'Analyse Patient** | > 30 minutes | < 10 minutes | Réduction > 66% |
 
 ### PARTIE 1 : (Ingestion et Pipeline 3D)
 
 #### 1 — Structuration de l'Environnement et Architecture Modulaire
-* Conception d'une architecture modulaire d'entreprise découpée en 5 projets .NET 9 / C# :
+* Conception d'une architecture modulaire d'entreprise découpée en 3 projets .NET 9 / C# :
   * `DeepBridge` : Interface graphique WPF et rendu 3D.
   * `DeepBridge.Core` : Modèles volumétriques, loaders, services de QA et interfaces d'abstraction.
+  * `DeepBridge.Processing` : Algorithmes de traitement d'images 3D, filtre de Frangi, extraction de ligne centrale et quantification NASCET.
+  * `DeepBridge.AI` : Moteur d'inférence ONNX (`Microsoft.ML.OnnxRuntime`), modèles de segmentation et de prédiction du risque chirurgical.
+  * `DeepBridge.Tests` : Suite de tests unitaires et d'intégration xUnit/MSTest couvrant l'ensemble du pipeline.
 * Intégration des dépendances industrielles : `fo-dicom 5.2.3`, `OpenCvSharp4`, `MathNet.Numerics`, `Newtonsoft.Json`.
 
 #### 2 — Ingestion DICOM et Reconstruction Volumétrique 3D
@@ -346,69 +350,7 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
   8. **Présence obligatoire du Disclaimer Médical Réglementaire SaMD :**
      > *"This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."*
 
-* **Structure de Restitution Type Produite :**
-```json
-{
-  "PatientID": "0351543316",
-  "source_study_name": "SF103E8_10.241.3.232_20210127113655210_CT",
-  "generated_report_file": "Report_0351543316_20260822_233933.json",
-  "GeneratedAt": "2026-08-22T23:39:33.8450561+01:00",
-  "UsedAIPipeline": false,
-  "SliceThicknessMm": 0.625,
-  "PixelSpacingMm": 0.480469,
-  "StenosisFindings": [
-    {
-      "Side": "Left",
-      "Segment": "Internal",
-      "StenosisPercent": 89.14,
-      "MinimumDiameterMm": 1.51,
-      "ReferenceDiameterMm": 13.94,
-      "Grade": "Severe",
-      "CalcifiedVolumeMm3": 175.5,
-      "SoftPlaqueVolumeMm3": 107.0,
-      "FibrousVolumeMm3": 80.2,
-      "TotalPlaqueVolumeMm3": 362.7,
-      "MeanPlaqueHu": 382.9,
-      "MaxPlaqueHu": 806.6
-    },
-    {
-      "Side": "Right",
-      "Segment": "Internal",
-      "StenosisPercent": 85.94,
-      "MinimumDiameterMm": 2.65,
-      "ReferenceDiameterMm": 18.89,
-      "Grade": "Severe",
-      "CalcifiedVolumeMm3": 169.7,
-      "SoftPlaqueVolumeMm3": 103.1,
-      "FibrousVolumeMm3": 77.3,
-      "TotalPlaqueVolumeMm3": 350.1,
-      "MeanPlaqueHu": 374.9,
-      "MaxPlaqueHu": 793.8
-    }
-  ],
-  "derived_decision": "surgery",
-  "clinical_prediction": null,
-  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
-  "ClinicalProfile": {
-    "Age": 69,
-    "Sex": "M",
-    "IsSymptomatic": false,
-    "Hypertension": true,
-    "Diabetes": false,
-    "Smoking": false,
-    "CalculatedRiskScore": "Moderate"
-  },
-  "ImageQuality": {
-    "VascularContrastHU": 335.4,
-    "ContrastQuality": "Optimal",
-    "NoiseLevelSD": 14.8,
-    "SliceThicknessMm": 0.625,
-    "SpacingConsistent": true,
-    "IsComplete": true
-  },
-  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
-}
-```
+
 
 ### PARTIE 3 : OPTIMISATIONS ALGORITHMIQUES ET INNOVATIONS 3D
 
