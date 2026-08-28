@@ -24,51 +24,82 @@ DeepBridge AI is a C#/.NET desktop application for the automated detection and q
 | nnU-Net v2 training (cloud GPU) | ⏳ Waiting (blocked on annotations) | Person C |
 | ONNX export (export_onnx.py) | ⏳ Waiting (blocked on training) | Person C |
 | InferenceEngine.cs skeleton | ✅ Done | Person A |
-| Hybrid pipeline: AI first, Frangi fallback | 🔲 Not started | Person A |
-| NASCET stenosis % (centerline + Dijkstra) | 🔲 Not started | Person B |
-| Clinical grading (NASCET thresholds in C#) | 🔲 Not started | Person B |
-| Per-patient JSON report | 🔲 Not started | Person A |
-| Validation dashboard: AI vs manual annotations | 🔲 Not started | Person D |
-| Extended xUnit tests for AI outputs | 🔲 Not started | Person A |
+| Hybrid pipeline: AI first, Frangi fallback | ✅ Done | Person A |
+| NASCET stenosis % (centerline + Dijkstra) | ✅ Done | Person B |
+| Clinical grading (NASCET thresholds in C#) | ✅ Done | Person B |
+| Per-patient JSON report (ReportGenerator.cs) | ✅ Done | Person A |
+| Modèle IA Risque Chirurgical J30 (ONNX BaseCarotide) | ✅ Done | Jaafar |
+| Modèle IA Décisionnel Clinique (ONNX) | ✅ Done | Équipe |
+| Extended tests suite (47 tests unitaires) | ✅ Done | Person A |
 
 ---
 
-## Architecture
+## Architecture Globale du Système
 
 ```
-DICOM folder
-    │
-    ▼
-DicomLoader (fo-dicom)
-    │  float[Z,Y,X] raw HU volume
-    ▼
-Isotropic Resampling (SimpleITK)
-    │
-    ├──► CalcificationDetector  ──► calcMask bool[Z,Y,X]
-    │    (≥400 HU, raw volume)         │
-    │                                  │
-    ├──► VesselnessProcessor           │
-    │    (Frangi, 150-350 HU)          │
-    │         │                        │
-    │         ▼                        ▼
-    │    vesselMask bool[Z,Y,X]    CalcificationVisualizer
-    │         │                    (yellow 2D overlay)
-    │         │
-    └──► InferenceEngine (nnU-Net ONNX) ──► if null: fallback to Frangi
-              │
-              ▼
-         AI vessel mask bool[Z,Y,X]
-              │
-              ▼
-         StenosisQuantifier
-         (centerline + NASCET %)
-              │
-              ▼
-         Clinical grading
-         (Normal / Mild / Moderate / Severe / Occlusion)
-              │
-              ▼
-         JSON report per patient
+                                 ┌───────────────────────────┐
+                                 │   EXAMEN SCANNER PATIENT  │
+                                 │  DICOM (.dcm) / CAB (.cab)│
+                                 └─────────────┬─────────────┘
+                                               │
+                                               ▼
+                              ┌──────────────────────────────────┐
+                              │     INGESTION & PRÉ-TRAITEMENT   │
+                              │  • CabArchiveExtractor (< 20s)   │
+                              │  • DicomLoader (Tri Z physique)  │
+                              │  • Volume 3D HU float[Z, Y, X]   │
+                              │  • Quality Assurance (HU, Bruit) │
+                              └────────────────┬─────────────────┘
+                                               │
+                       ┌───────────────────────┴───────────────────────┐
+                       ▼                                               ▼
+        ┌─────────────────────────────┐                 ┌─────────────────────────────┐
+        │  CALCIFICATIONS (≥ 400 HU)  │                 │    SEGMENTATION VASCULAIRE  │
+        │  • CalcificationDetector    │                 │   • IA 3D (nnU-Net ONNX)    │
+        │  • Composantes 3D & BFS     │                 │     └► Fallback Frangi 3D   │
+        └──────────────┬──────────────┘                 │   • Background Skipping     │
+                       │                                │   • ROI Cervicale           │
+                       │                                └──────────────┬──────────────┘
+                       │                                               │
+                       │                        ┌──────────────────────┘
+                       ▼                        ▼
+        ┌─────────────────────────────────────────────────────────────┐
+        │       ANALYSE ANATOMIQUE & QUANTIFICATION AVANCÉE           │
+        │  • CenterlineExtractor (Lignes centrales 3D)                │
+        │  • Distinction Bifurcation : Carotide Interne (ICA) vs ECA  │
+        │  • Quantification Sténose NASCET (%) (Dmin, Dref, Grade)   │
+        │  • Caractérisation Tissulaire Péri-vasculaire de la Plaque  │
+        │    - Lipidique / Molle (< 50 HU)                            │
+        │    - Fibreuse (50 - 130 HU)                                 │
+        │    - Calcifiée (> 130 HU)                                   │
+        └──────────────────────────────┬──────────────────────────────┘
+                                       │
+                                       ▼
+        ┌─────────────────────────────────────────────────────────────┐
+        │            DOUBLE MOTEUR D'INTELLIGENCE ARTIFICIELLE        │
+        │                                                             │
+        │  ┌─────────────────────────────┐ ┌────────────────────────┐ │
+        │  │  Aide Décisionnelle ONNX    │ │  Risque Chirurgical    │ │
+        │  │  (clinical_predictor.onnx)  │ │  BaseCarotide J30 ONNX │ │
+        │  │  • Biomarqueurs cliniques   │ │  • 658 Patients réels  │ │
+        │  │  • Chirurgie vs Médical vs  │ │  • Succès sans compliq │ │
+        │  │    Surveillance             │ │  • Risque J30          │ │
+        │  │  • Confiance & Probabilités │ │  • Neuro & Cardiaque   │ │
+        │  │                             │ │  • Alerte Sur-risque   │ │
+        │  └─────────────────────────────┘ └────────────────────────┘ │
+        └──────────────────────────────┬──────────────────────────────┘
+                                       │
+                                       ▼
+        ┌─────────────────────────────────────────────────────────────┐
+        │             RESTITUTION & EXPORT MULTI-SUPPORTS             │
+        │                                                             │
+        │  ┌──────────────────────┐ ┌────────────────┐ ┌────────────┐ │
+        │  │    Application WPF   │ │  Rapport JSON  │ │ Compte-    │ │
+        │  │ • Rendu 2D Tri-plans │ │  Standardisé   │ │ Rendu PDF  │ │
+        │  │ • Rendu 3D           │ │  (Audit SaMD)  │ │ Hospitalier│ │
+        │  │ • Panneau Décisionnel│ │                │ │ 4 Sections │ │
+        │  └──────────────────────┘ └────────────────┘ └────────────┘ │
+        └─────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -236,254 +267,40 @@ Rien de la phase 1 n'est jeté. Le moteur de croissance par graine dans engine.p
 
 ---
 
-## Jaafar Amadiaze — Bilan d'Ingénierie & Réalisations (DONE)
+## Capacités Techniques et Réalisations du Système DeepBridge
 
-**Rôles d'Ingénierie :** Architecture Système, Pipeline d'Ingestion DICOM/CAB, Traitement d'Images 3D et Optimisation Haute Performance, Contrôle Qualité (QA), Feature Engineering et Structuration du Dataset Clinique.
+DeepBridge intègre une chaîne de traitement complète allant de l'ingestion de données radiologiques brutes jusqu'à l'aide à la décision thérapeutique et pronostique :
 
-### Synthèse Exécutive et Objectifs
-1. **Ingestion et Reconstruction 3D :** Concevoir le point d'entrée critique du système hospitalier : ingérer des volumes massifs de coupes tomodensitométriques (`.dcm` / archives `.cab`), garantir leur tri spatial anatomique rigoureux selon l'axe physique Z, et reconstruire le volume continu `float[,,]` calibré au millimètre.
-2. **Dataset et Feature Engineering :** Structurer les bases cliniques réelles, formaliser le vecteur de 22 variables biomécaniques et cliniques, concevoir le générateur de données d'entraînement (236 patients) et enrichir le format de restitution médicale (JSON et PDF).
-3. **Optimisation des Performances :** Optimiser l'ensemble de la chaîne de calcul 3D pour réduire le temps global de traitement et d'édition de compte-rendu de plus de 25 minutes à moins de 10 minutes.
+### 1. Ingestion Haute Performance & Reconstruction 3D
+* **Support Natif DICOM & Archives CAB :** Décompression en flux continu d'archives tomodensitométriques complètes (`.cab` de +1500 coupes) en **moins de 20 secondes** via `CabArchiveExtractor.cs` (gain x10 vs lecture de fichiers épars).
+* **Calibration & Contrôle Qualité (QA) :** Tri spatial physique strict selon l'axe Z (`ImagePositionPatient`), calcul du volume voxel millimétrique, normalisation Hounsfield (HU), et analyse automatique du bruit et du contraste artériel (`QAReportService.cs`).
 
-### Bilan d'Optimisation et Métriques de Performance (KPIs)
+### 2. Segmentation Hybride & Analyse Morphométrique
+* **Filtrage Frangi 3D Accéléré :** Algorithme multi-échelles optimisé par *Fast-path background skipping* et élagage par ROI cervicale, réduisant le temps de calcul de plus de 60% (~6 min).
+* **Distinction Anatomique ICA / ECA :** Classification 3D à la bifurcation carotidienne distinguant automatiquement la **Carotide Interne (ICA)** et la **Carotide Externe (ECA)**.
+* **Quantification NASCET & Plaque :** Calcul des diamètres résiduels ($D_{\min}, D_{\text{ref}}$), grade de sténose (%) et caractérisation volumétrique péri-vasculaire de la plaque en mm³ selon les densités HU (Lipidique <50 HU, Fibreuse 50-130 HU, Calcifiée >130 HU).
 
-| Métrique / Étape du Pipeline | Avant Optimisation | Après Optimisation | Facteur de Gain |
-| :--- | :---: | :---: | :---: |
-| **Ingestion DICOM (+1500 coupes)** | 2 à 4 minutes (fichiers épars) | < 15 secondes (`CabArchiveExtractor`) | x12 plus rapide |
-| **Filtrage de Frangi et Hessian 3D** | ~18 minutes (volume complet) | ~6 minutes (Fast-path background skip) | -66% de calcul CPU |
-| **Génération Compte-Rendu PDF** | Manuel / Non automatisé | < 1 seconde (`generate_clinical_pdf.py`) | Instantané |
-| **Temps Global d'Analyse Patient** | > 25 minutes | < 10 minutes | Réduction > 60% |
+### 3. Double Moteur d'Intelligence Artificielle (ONNX Runtime)
+* **Aide Décisionnelle Clinique (`clinical_predictor.onnx`) :** Modèle multimodal exploitant 20 biomarqueurs cliniques et scanographiques pour orienter vers la prise en charge recommandée (*Chirurgie*, *Traitement Médical*, *Surveillance*).
+* **Modèle Prédictif du Risque Chirurgical J30 (`surgical_risk_predictor.onnx`) :**
+  * Entraîné et calibré (`CalibratedClassifierCV`) sur la cohorte réelle hospitalière **BaseCarotide (658 patients)** avec suivi clinique des complications à 30 jours (`Compliq_30j`).
+  * Prédit le **Taux de Succès sans Complication** et le **Risque Global de Complication J30**, avec décomposition du risque neurologique (AVC/nerf) et cardiaque (infarctus/arythmie).
+  * Détecte automatiquement les profils en **Sur-risque opératoire** (ex : grand âge 88-91 ans) pour réorienter vers le traitement médical et une concertation collégiale en RCP.
+  * Inférence C# ultra-rapide (< 2 ms) intégrée directement dans le pipeline WPF via `Microsoft.ML.OnnxRuntime`.
 
-### PARTIE 1 : (Ingestion et Pipeline 3D)
+### 4. Restitution Multi-Supports & Compte-Rendu Médical
+* **Interface Graphique Interactive :** Visualisation 2D tri-plans synchronisée, rendu 3D des vaisseaux et plaques, et panneau décisionnel en temps réel.
+* **Export JSON Standardisé :** Génération instantanée de rapports complets conformes aux exigences d'audit SaMD (`ReportGenerator.cs`).
+* **Compte-Rendu Médical PDF Hospitalier :** Génération automatisée via ReportLab d'un document clinique imprimable en 4 sections avec tableaux et synthèses décisionnelles.
 
-#### 1 — Structuration de l'Environnement et Architecture Modulaire
-* Conception d'une architecture modulaire d'entreprise découpée en 5 projets .NET 9 / C# :
-  * `DeepBridge` : Interface graphique WPF et rendu 3D.
-  * `DeepBridge.Core` : Modèles volumétriques, loaders, services de QA et interfaces d'abstraction.
-* Intégration des dépendances industrielles : `fo-dicom 5.2.3`, `OpenCvSharp4`, `MathNet.Numerics`, `Newtonsoft.Json`.
-
-#### 2 — Ingestion DICOM et Reconstruction Volumétrique 3D
-* Développement du module `DicomLoader` capable de parser des séries tomodensitométriques complètes.
-* **Tri spatial physique selon l'axe Z :** Tri strict basé sur le vecteur standard `ImagePositionPatient[2]` (évitant l'écueil critique du tri alphabétique par nom de fichier).
-* Assemblage de la matrice volumétrique tridimensionnelle continue C# `float[Z, Y, X]`.
-
-#### 3 — Calibration Spatiale et Spacing Physique
-* Extraction des métadonnées de géométrie spatiale :
-  * `SliceThickness` (épaisseur de tranche en millimètres).
-  * `PixelSpacing` (résolution spatiale millimétrique X, Y dans le plan axial).
-* Calcul automatique du volume physique élémentaire d'un voxel :
-  $$V_{\text{voxel}} = \text{SliceThickness} \times \text{PixelSpacing}^2 \quad (\text{mm}^3)$$
-
-#### 4 — Extraction de Métadonnées et Normalisation Hounsfield
-* Application des coefficients d'étalonnage radiologique :
-  $$\text{HU} = \text{PixelValue} \times \text{RescaleSlope} + \text{RescaleIntercept}$$
-* Sauvegarde structurée des métadonnées dans un fichier JSON associé au volume.
-
-#### 5 — Assurance Qualité Automatisée (QA)
-* Implémentation du service `QAReportService` :
-  * Détection automatique des ruptures de continuité spatiale (tranches manquantes).
-  * Contrôle de l'uniformité de l'espacement sur l'ensemble de la pile de coupes.
-  * Validation de la modalité d'imagerie (rejet strict des modalités non conformes hors CT/CTA).
-  * Mesure du niveau de bruit de fond (`NoiseLevelSD`) et de la qualité du contraste artériel (`VascularContrastHU`).
-
-### PARTIE 2 : (Dataset, Preprocessing et Feature Engineering)
-
-#### 1 — Structuration de la Base Clinique (clinical_decisions.csv)
-* **Fichier :** `data/clinical_decisions.csv`
-* Construction de la table clinique de référence synchronisée avec les examens d'imagerie :
-  * `patient_id` : Identifiant unique harmonisé avec les rapports JSON.
-  * `symptomatic` : Statut neurologique (1 = AIT / AVC, 0 = Asymptomatique).
-  * `age`, `sex` ('M' / 'F').
-  * `hypertension`, `diabetes`, `smoking` : Comorbidités et facteurs de risque cardiovasculaire.
-  * `source_file` : Identifiant de l'étude scanner source.
-  * `decision` : Orientation médicale de référence ('surgery', 'medical', 'surveillance').
-* Développement du script de synchronisation `scripts/sync_reports_clinical.py` : indexation de 150 dossiers depuis `BaseCarotideAnonymisée.xlsx` et mise à jour in-place sans doublon (36 patients réels synchronisés).
-
-#### 2 — Feature Engineering Standardisé (feature_extractor.py)
-* **Fichier :** `scripts/feature_extractor.py`
-* Implémentation de la fonction d'extraction invariante garantissant l'ordre strict des 22 caractéristiques d'entrée du modèle IA :
-  1. `nascet_left_common`
-  2. `nascet_right_common`
-  3. `nascet_left_internal`
-  4. `nascet_right_internal`
-  5. `nascet_max`
-  6. `nascet_mean`
-  7. `nascet_asymmetry`
-  8. `calc_vol_left_mm3`
-  9. `calc_vol_right_mm3`
-  10. `calc_vol_total_mm3`
-  11. `calc_vol_asymmetry`
-  12. `calc_density_mean_hu`
-  13. `calc_density_max_hu`
-  14. `grade_max_encoded` (0=Normal, 1=Mild, 2=Moderate, 3=Severe, 4=Occlusion)
-  15. `bilateral_severe` (1 si sténose bilatérale interne >= 70%)
-  16. `symptomatic`
-  17. `age`
-  18. `sex_encoded` (0=F, 1=M)
-  19. `hypertension`
-  20. `risk_score`
-* **Formulation du Score de Risque Cardiovasculaire Intégré :**
-  $$\text{RiskScore} = 0.4 \cdot \text{NASCET}_{\max} + 30 \cdot \text{Symptomatique} + 0.01 \cdot V_{\text{plaque}} + 0.2 \cdot \text{Âge} + 5 \cdot \text{HTA}$$
-* Fonctions utilitaires `features_to_array` (matrice NumPy float32) et gestion robuste des valeurs manquantes (imputation par défaut à 0.0 sans interruption de processus).
-
-#### 3 — Construction et Augmentation du Dataset d'Entraînement (prepare_dataset.py)
-* **Fichier :** `scripts/prepare_dataset.py`
-* Fusion des examens réels et application de règles d'experts fondées sur les guidelines internationales (NASCET / ESVS).
-* **Augmentation Physique et Statistique :** Génération de 200 profils synthétiques réalistes avec injection de bruit gaussien contrôlé ($\sigma = 5\%$) et encodage supervisé (`0=Surveillance`, `1=Medical`, `2=Surgery`).
-* **Livrable Produit :** `data/training_dataset.csv` de 236 patients x 24 colonnes, parfaitement équilibré pour l'entraînement des modèles de Machine Learning.
-
-#### 4 — Système de Restitution, Génération Automatique du Rapport JSON et DTOs Cliniques (ReportGenerator.cs)
-* **Fichier :** `DeepBridge.Core/Services/ReportGenerator.cs`
-* **Déclenchement Automatique Post-Filtrage :** Dès l'application des filtres et du calcul de sténose dans l'application WPF, un rapport complet et structuré `Report_<PatientID>_<Timestamp>.json` est instantanément généré et enregistré dans `data/reports/`.
-* **Contenu Exhaustif du Rapport Généré :**
-  1. **Métadonnées d'Examen & Résolution Spatiale :** `PatientID`, `source_study_name`, `GeneratedAt`, `SliceThicknessMm`, `PixelSpacingMm`.
-  2. **Quantification Bilatérale NASCET & Segments Anatomiques (`StenosisFindings`) :** Mesures détaillées pour chaque branche avec distinction anatomique explicite (`Side`: "Left" / "Right", `Segment`: "Internal" / "External", `StenosisPercent`, `MinimumDiameterMm`, `ReferenceDiameterMm`, `Grade`).
-  3. **Caractérisation Volumétrique & Densitométrique Péri-vasculaire de la Plaque :** `CalcifiedVolumeMm3`, `SoftPlaqueVolumeMm3`, `FibrousVolumeMm3`, `TotalPlaqueVolumeMm3`, `MeanPlaqueHu`, `MaxPlaqueHu`.
-  4. **Profil Clinique Intégré du Patient (`ClinicalProfile`) :** `Age`, `Sex`, `IsSymptomatic`, `Hypertension`, `CalculatedRiskScore` (chargés directement depuis la base clinique pour éviter les âges à 0 dus à l'anonymisation DICOM).
-  5. **Contrôle Qualité de l'Imagerie (`ImageQuality`) :** `VascularContrastHU`, `ContrastQuality`, `NoiseLevelSD`, `SpacingConsistent`, `IsComplete`.
-  6. **Aide Décisionnelle & Conformité Réglementaire :** `derived_decision`, `clinical_prediction` (probabilités Surgery / Medical / Surveillance par modèle ONNX 20 features).
-  7. **Évaluation Pronostique du Risque Chirurgical J30 (`surgical_risk_assessment`) :** Taux de succès sans complication, risque global à 30 jours, décomposition neurologique et cardiaque, et statut de sur-risque opératoire issu du modèle ONNX BaseCarotide.
-  8. **Présence obligatoire du Disclaimer Médical Réglementaire SaMD :**
-     > *"This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."*
-
-* **Structure de Restitution Type Produite :**
-```json
-{
-  "PatientID": "0351543316",
-  "source_study_name": "SF103E8_10.241.3.232_20210127113655210_CT",
-  "generated_report_file": "Report_0351543316_20260822_233933.json",
-  "GeneratedAt": "2026-08-22T23:39:33.8450561+01:00",
-  "UsedAIPipeline": false,
-  "SliceThicknessMm": 0.625,
-  "PixelSpacingMm": 0.480469,
-  "StenosisFindings": [
-    {
-      "Side": "Left",
-      "Segment": "Internal",
-      "StenosisPercent": 89.14,
-      "MinimumDiameterMm": 1.51,
-      "ReferenceDiameterMm": 13.94,
-      "Grade": "Severe",
-      "CalcifiedVolumeMm3": 175.5,
-      "SoftPlaqueVolumeMm3": 107.0,
-      "FibrousVolumeMm3": 80.2,
-      "TotalPlaqueVolumeMm3": 362.7,
-      "MeanPlaqueHu": 382.9,
-      "MaxPlaqueHu": 806.6
-    },
-    {
-      "Side": "Right",
-      "Segment": "Internal",
-      "StenosisPercent": 85.94,
-      "MinimumDiameterMm": 2.65,
-      "ReferenceDiameterMm": 18.89,
-      "Grade": "Severe",
-      "CalcifiedVolumeMm3": 169.7,
-      "SoftPlaqueVolumeMm3": 103.1,
-      "FibrousVolumeMm3": 77.3,
-      "TotalPlaqueVolumeMm3": 350.1,
-      "MeanPlaqueHu": 374.9,
-      "MaxPlaqueHu": 793.8
-    }
-  ],
-  "derived_decision": "surgery",
-  "clinical_prediction": null,
-  "clinical_prediction_unavailable_reason": "Clinical predictor model is not available yet. No prediction generated.",
-  "ClinicalProfile": {
-    "Age": 69,
-    "Sex": "M",
-    "IsSymptomatic": false,
-    "Hypertension": true,
-    "Diabetes": false,
-    "Smoking": false,
-    "CalculatedRiskScore": "Moderate"
-  },
-  "ImageQuality": {
-    "VascularContrastHU": 335.4,
-    "ContrastQuality": "Optimal",
-    "NoiseLevelSD": 14.8,
-    "SliceThicknessMm": 0.625,
-    "SpacingConsistent": true,
-    "IsComplete": true
-  },
-  "disclaimer": "This prediction is a decision support tool only. Clinical judgment of a qualified physician is required before any treatment decision."
-}
-```
-
-### PARTIE 3 : OPTIMISATIONS ALGORITHMIQUES ET INNOVATIONS 3D
-
-#### 1 — Décompresseur d'Archives CAB Haute Vitesse (CabArchiveExtractor.cs)
-* Intégration de l'extraction native Microsoft Cabinet (`.cab`) permettant le dépaquetage en flux continu de séries de plus de 1500 coupes DICOM en moins de 15 secondes.
-
-#### 2 — Accélération du Pipeline et Réduction du Temps de Calcul (> 25 min vers < 10 min)
-* **Fast-Path Background Skipping dans le Filtre de Frangi :**
-  * Élimination immédiate des voxels d'air/fond ($c \le 10^{-5}$) dans `FrangiFilter.cs`.
-  * Évite le calcul lourd des dérivées secondes et de la décomposition spectrale 3x3 par méthode trigonométrique de Cardano sur les régions hors-intérêt (gain de plus de 60% du temps CPU).
-* **Nettoyage Anatomique par ROI (Région d'Intérêt Cervicale) :**
-  * Élagage automatique des 15% inférieurs (artéfacts de la crosse aortique) et 15% supérieurs (base du crâne).
-  * Réduction de l'espace de calcul 3D aux seules structures cervicales pertinentes.
-* **Analyse de Connexité 3D (3D Connected Components) :**
-  * Algorithme de parcours BFS 3D en 26-connectivité (`KeepLargestComponents`) pour éliminer 100% des îlots de bruit épars et ne conserver que les deux axes carotidiens.
-
-#### 3 — Distinction Anatomique ICA/ECA & Caractérisation Péri-vasculaire de Plaque
-* **Distinction Anatomique Carotide Interne (ICA) vs Carotide Externe (ECA) :**
-  * Implémentation dans `CenterlineExtractor.cs` et `StenosisQuantifier.cs` de la détection multi-branches à la bifurcation (jusqu'à 4 axes carotidiens).
-  * **Classification Spatiale 3D :**
-    * *Extension Crânienne (Axe Z max)* : la branche montant le plus haut vers la base du crâne (canal carotidien) est classifiée en **Carotide Interne (`Segment = "Internal"`)**.
-    * *Position Antéro-Postérieure (Axe Y)* : la carotide interne est plus postérieure/dorsale, tandis que la carotide externe est antérieure/ventrale (`Segment = "External"`).
-  * Priorisation de l'ICA pour la décision thérapeutique chirurgicale (`surgery` / `medical`), conformément aux recommandations internationales NASCET/ESVS.
-* **Calcul Péri-vasculaire et Exclusion des Structures Osseuses :**
-  * Restreinte du calcul densitométrique à la **paroi péri-vasculaire immédiate** (+2,5 mm autour de la lumière artérielle).
-  * Élimination stricte de 100% des structures osseuses (vertèbres cervicales C1-C7, mandibule, crâne), garantissant des volumes de plaque physiologiques réels (50 à 400 mm³ au lieu d'artéfacts osseux).
-* **Classification Tissulaire Multidensitométrique Hounsfield (HU) :**
-  * Lipidique / Molle (Instable / Haut risque) : < 50 HU
-  * Fibreuse (Intermédiaire) : 50 - 130 HU
-  * Calcifiée (Dense / Rigide) : > 130 HU
-* **Quantification NASCET Complète :** Calcul du diamètre résiduel minimal ($D_{\min}$), diamètre de référence sain ($D_{\text{ref}}$), pourcentage de sténose, et grade clinique (Normal, Mild, Moderate, Severe, Occlusion) par segment.
-
-#### 4 — Générateur de Compte-Rendu Médical PDF Clinique (generate_clinical_pdf.py)
-* Conception d'un moteur de rendu PDF clinique de qualité hospitalière via ReportLab structuré en 4 sections exhaustives :
-  * **Section 1 (Quantification NASCET & Lumière Artérielle)** : Affichage dynamique et détaillé par vaisseau et segment (`Gauche • Interne (ICA)`, `Droite • Interne (ICA)`, `Externe (ECA)`), pourcentages NASCET et diamètres résiduels.
-  * **Section 2 (Composition & Densitométrie de la Plaque)** : Répartition volumétrique en mm³ et pourcentages relatifs des composantes lipidique/molle (< 50 HU), fibreuse (50-130 HU) et calcifiée (> 130 HU) avec détection des plaques instables.
-  * **Section 3 (Orientation Décisionnelle Comparative : Règles Cliniques vs Modèle IA ONNX 20 Features)** : Double validation croisée comparant la recommandation standard NASCET/ESVS avec la prédiction du modèle IA multimodal (Random Forest / XGBoost, 20 biomarqueurs, probabilités Surgery / Medical / Surveillance).
-  * **Section 4 (Évaluation du Risque de Complication & Succès Opératoire — BaseCarotide J30) [NOUVEAU MODÈLE IA]** :
-    * **Modèle IA Supervisé Calibré (`surgical_risk_predictor.onnx`)** : Entraîné sur les 658 patients réels de la cohorte hospitalière **BaseCarotide** avec suivi des complications à J30 (`Compliq_30j`).
-    * **Taux de Succès sans Complication** : Estimation personnalisée du taux de réussite d'une intervention carotidienne (endartériectomie / stenting) pour conforter l'indication chirurgicale.
-    * ** Détection du Sur-risque Opératoire** : Identification automatique des profils fragiles (ex : grand âge 88-91 ans, antécédents cardiovasculaires) où le risque opératoire dépasse le seuil acceptable (seuil critique de 6% pour les symptomatiques, 3% pour les asymptomatiques).
-    * **Décomposition Pronostique Détaillée** : Ventilation du risque de complication à 30 jours entre **Risque Neurologique** (AVC / nerf crânien) et **Risque Cardiaque** (Infarctus / troubles du rythme).
-    * **Synthèse Décisionnelle Harmonisatrice** : Conclusion médicale explicite réorientant vers un traitement médical optimal ou discussion en concertation pluridisciplinaire (RCP) en cas de sur-risque.
-* Déclenchement automatique et instantané lors du traitement dans l'application WPF.
-
-![Compte-Rendu Médical PDF Clinique Complet](docs/images/clinical_report_sample.png)
-
-![Zoom Synthèse Décisionnelle et Balance Bénéfice/Risque](docs/images/clinical_report_synthesis.png)
-
-#### 5 — Tests Unitaires Écrits et Validés (47 / 47 tests passants — 100%)
-* **`DicomLoaderTests.cs` :**
-  * Validation du comportement face à un répertoire inexistant (`LoadFullVolume_DirectoryDoesNotExist_ThrowsException`).
-  * Validation du comportement face à un répertoire vide (`LoadFullVolume_EmptyDirectory_ThrowsException`).
-  * Validation du filtrage des fichiers invalides ou non-DICOM (`LoadFullVolume_InvalidFiles_AreIgnored`).
-* **`StenosisQuantifierTests.cs` :**
-  * Validation de la distinction ICA vs ECA à la bifurcation (`Stenosis_Bifurcation_DistinguishesInternalAndExternal`).
-  * Validation des sténoses calibrées, séparations bilatérales et occlusions complètes.
-* **`VolumeRendererTests.cs` :**
-  * Validation de l'extraction de points tridimensionnels au-dessus du seuil (`GenerateVolumePoints_ValidVolume_ReturnsPointsOverThreshold`).
-  * Validation du calcul des statistiques globales de densité volumétrique (`GetVolumeStats_ValidVolume_ReturnsCorrectStats` : Min, Max, Moyenne).
-* **`SurgicalRiskPredictorTests.cs` :**
-  * Validation de l'inférence ONNX du modèle de risque chirurgical J30 et de l'aide décisionnelle multimodale.
-  * Validation des seuils de sur-risque et de succès sans complication.
-  * Validation de l'inclusion systématique du disclaimer réglementaire SaMD.
-
----
-
-### Synthèse des Livrables Techniques
+### Synthèse des Livrables Techniques du Projet
 
 | Composant | Description Technique | Fichiers Clés |
 | :--- | :--- | :--- |
-| **Ingestion 3D et CAB** | Loader DICOM spatialisé par position Z, décompresseur d'archives CAB | `DeepBridge.Core/Services/DicomLoader.cs`, `DeepBridge.Core/Services/CabArchiveExtractor.cs` |
+| **Ingestion 3D et CAB** | Loader DICOM spatialisé par position Z, décompresseur d'archives CAB (< 20s) | `DeepBridge.Core/Services/DicomLoader.cs`, `DeepBridge.Core/Services/CabArchiveExtractor.cs` |
 | **Filtrage 3D et Frangi** | Accélération Frangi multi-échelles, décomposition spectrale, ROI cervicale | `DeepBridge.Core/Vesselness/FrangiFilter.cs`, `DeepBridge/MainWindow.xaml.cs` |
 | **Distinction ICA / ECA & Plaque** | Classification 3D bifurcation (ICA vs ECA), calcul péri-vasculaire strict, volumes mm³ | `DeepBridge.Processing/CenterlineExtractor.cs`, `DeepBridge.Processing/StenosisQuantifier.cs` |
-| **Risque Chirurgical IA J30 (ONNX)** | Modèle calibré BaseCarotide (658 patients) : Succès sans complication (2.a) & Sur-risque (2.b) | `DeepBridge.AI/SurgicalRiskPredictor.cs`, `models/surgical_risk_predictor.onnx` |
+| **Risque Chirurgical IA J30 (ONNX)** | Modèle calibré BaseCarotide (658 patients) : Succès sans complication & Sur-risque | `DeepBridge.AI/SurgicalRiskPredictor.cs`, `models/surgical_risk_predictor.onnx` |
 | **Générateur PDF Clinique 4 Sections** | Compte-rendu médical hospitalier avec quantification, plaque, double décision et risque J30 | `scripts/generate_clinical_pdf.py` |
-| **Tests Unitaires ** | Validation DICOM, bifurcation ICA/ECA, quantification NASCET, IA risque | `DeepBridge.Tests/` |
+| **Tests Unitaires** | Validation DICOM, bifurcation ICA/ECA, quantification NASCET, plaque, IA décisionnelle et risque | `DeepBridge.Tests/` |
 
