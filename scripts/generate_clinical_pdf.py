@@ -380,12 +380,21 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
 
     # 2. Aide Décisionnelle IA (Modèle ONNX 22 Features)
     clin_pred = data.get("clinical_prediction") or {}
-    if clin_pred and clin_pred.get("confidence", 0) > 0:
-        ai_recom = clin_pred.get("recommendation", "surgery").lower()
-        ai_conf = float(clin_pred.get("confidence", 0.86))
+    if clin_pred and (clin_pred.get("confidence", 0) > 0 or clin_pred.get("probability_surgery") is not None):
         p_surg = float(clin_pred.get("probability_surgery", 0.86))
         p_med = float(clin_pred.get("probability_medical", 0.11))
         p_surv = float(clin_pred.get("probability_surveillance", 0.03))
+
+        # Respect highest probability (argmax) for consistent clinical display
+        if p_surg >= p_med and p_surg >= p_surv:
+            ai_recom = "surgery"
+            ai_conf = p_surg
+        elif p_med >= p_surg and p_med >= p_surv:
+            ai_recom = "medical"
+            ai_conf = p_med
+        else:
+            ai_recom = "surveillance"
+            ai_conf = p_surv
     else:
         # Fallback calculation if clinical_prediction block is missing
         prof = data.get("ClinicalProfile") or {}
@@ -432,7 +441,7 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
     decision_table_data = [
         [
             Paragraph("<b>1. Recommandation Standard (NASCET / ESVS)</b>", th_white),
-            Paragraph("<b>2. Aide Décisionnelle IA (Modèle ONNX 22 Features)</b>", th_white)
+            Paragraph("<b>2. Aide Décisionnelle IA (Modèle ONNX 20 Features)</b>", th_white)
         ],
         [
             Paragraph(f"<font color='{decision_bg.hexval()}'><b>▶ {decision_title}</b></font><br/>{decision_desc}", body_text),
@@ -492,6 +501,12 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
         neuro_risk = surg_risk.get("neurological_risk_percent", 4.8)
         cardio_risk = surg_risk.get("cardiac_risk_percent", 3.2)
         summary_txt = surg_risk.get("recommendation_summary", "")
+        if not concordance and "opéré" in summary_txt.lower():
+            summary_txt = (
+                f"Faisabilité chirurgicale très favorable en cas d'intervention (succès estimé à <b>{succ_rate:.1f}%</b>, risque J30 de <b>{cpl_risk:.1f}%</b>). "
+                f"Toutefois, compte tenu de la discordance (profil asymptomatique orientant vers le traitement médical), "
+                f"un arbitrage collégial en concertation pluridisciplinaire (RCP) est recommandé avant décision invasive."
+            )
         if cpl_risk >= 18.0:
             ind_txt = "⚠️ SUR-RISQUE OPÉRATOIRE ÉLEVÉ "
             ind_color = colors.HexColor('#C0392B')
@@ -509,12 +524,12 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
             Paragraph("<b>Évaluation Clinique & Balance Bénéfice / Risque</b>", th_white)
         ],
         [
-            Paragraph("<b>Succès sans complication (2.a) :</b>", body_bold),
+            Paragraph("<b>Succès sans complication  :</b>", body_bold),
             Paragraph(f"<font color='#27AE60' size='11'><b>{succ_rate:.1f} %</b></font>", body_text),
             Paragraph(f"<font color='{ind_color.hexval()}'><b>▶ {ind_txt}</b></font>", body_text)
         ],
         [
-            Paragraph("<b>Risque de complication globale (2.b) :</b>", body_bold),
+            Paragraph("<b>Risque de complication globale  :</b>", body_bold),
             Paragraph(f"<font color='#C0392B'><b>{cpl_risk:.1f} %</b></font>", body_text),
             Paragraph(f"• Risque Neurologique (AVC/nerf) : <b>{neuro_risk:.1f}%</b><br/>• Risque Cardiaque (Infarctus/rythme) : <b>{cardio_risk:.1f}%</b>", body_text)
         ],
