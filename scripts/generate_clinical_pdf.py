@@ -143,6 +143,7 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
 
     img_q = data.get("ImageQuality") or {}
     contrast_hu = f"{img_q.get('VascularContrastHU', 'N/A')} HU ({img_q.get('ContrastQuality', 'Optimal')})"
+    noise_sd = f"{img_q.get('NoiseLevelSD', 'N/A')} HU"
     # Format thickness and pixel spacing cleanly
     raw_thick = data.get('SliceThicknessMm')
     thickness = f"{round(float(raw_thick), 3)} mm" if raw_thick is not None and str(raw_thick) != 'N/A' else "N/A"
@@ -378,6 +379,7 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
     else:
         decision_title = "SURVEILLANCE"
         decision_bg = colors.HexColor('#27AE60') # Green
+        decision_desc = "Sténose faible (< 50%) ou asymptomatique. Surveillance échographique régulière et règles hygiéno-diététiques."
     tot_plaque = sum([f.get("TotalPlaqueVolumeMm3", 0.0) for f in sorted_findings])
     max_sten = max([f.get("StenosisPercent", 0.0) for f in sorted_findings] or [0.0])
 
