@@ -186,15 +186,15 @@ namespace DeepBridge.Core.Services
                 GeneratedReportFile = fileName,
                 GeneratedAt = DateTime.Now,
                 UsedAIPipeline = usedAI,
-                SliceThicknessMm = volume.SliceThickness,
-                PixelSpacingMm = volume.PixelSpacing,
+                SliceThicknessMm = (float)Math.Round(volume.SliceThickness, 3),
+                PixelSpacingMm = (float)Math.Round(volume.PixelSpacing, 3),
                 ClinicalProfile = clinicalProfile,
                 ImageQuality = new ImageQualityAssessment
                 {
                     VascularContrastHU = Math.Round(vascularHU, 1),
                     ContrastQuality = contrastQuality,
                     NoiseLevelSD = Math.Round(noiseSD, 1),
-                    SliceThicknessMm = volume.SliceThickness,
+                    SliceThicknessMm = (float)Math.Round(volume.SliceThickness, 3),
                     SpacingConsistent = true,
                     IsComplete = true
                 },

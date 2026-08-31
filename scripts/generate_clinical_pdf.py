@@ -143,9 +143,12 @@ def generate_pdf_from_json(json_path, output_pdf_path=None):
 
     img_q = data.get("ImageQuality") or {}
     contrast_hu = f"{img_q.get('VascularContrastHU', 'N/A')} HU ({img_q.get('ContrastQuality', 'Optimal')})"
-    noise_sd = f"{img_q.get('NoiseLevelSD', 'N/A')} HU"
-    thickness = f"{data.get('SliceThicknessMm', 'N/A')} mm"
-    pixel_sp = f"{data.get('PixelSpacingMm', 'N/A')} mm"
+    # Format thickness and pixel spacing cleanly
+    raw_thick = data.get('SliceThicknessMm')
+    thickness = f"{round(float(raw_thick), 3)} mm" if raw_thick is not None and str(raw_thick) != 'N/A' else "N/A"
+    
+    raw_pix = data.get('PixelSpacingMm')
+    pixel_sp = f"{round(float(raw_pix), 3)} mm" if raw_pix is not None and str(raw_pix) != 'N/A' else "N/A"
 
     profile_table_data = [
         [
