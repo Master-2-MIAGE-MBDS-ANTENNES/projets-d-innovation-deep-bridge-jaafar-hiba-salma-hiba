@@ -192,15 +192,15 @@ namespace DeepBridge.Core.Services
                 GeneratedReportFile = fileName,
                 GeneratedAt = DateTime.Now,
                 UsedAIPipeline = usedAI,
-                SliceThicknessMm = volume.SliceThickness,
-                PixelSpacingMm = volume.PixelSpacing,
+                SliceThicknessMm = (float)Math.Round(volume.SliceThickness, 3),
+                PixelSpacingMm = (float)Math.Round(volume.PixelSpacing, 3),
                 ClinicalProfile = clinicalProfile,
                 ImageQuality = new ImageQualityAssessment
                 {
                     VascularContrastHU = Math.Round(vascularHU, 1),
                     ContrastQuality = contrastQuality,
                     NoiseLevelSD = Math.Round(noiseSD, 1),
-                    SliceThicknessMm = volume.SliceThickness,
+                    SliceThicknessMm = (float)Math.Round(volume.SliceThickness, 3),
                     SpacingConsistent = true,
                     IsComplete = true
                 },
@@ -246,8 +246,24 @@ namespace DeepBridge.Core.Services
                 double pMedical = Math.Round((1.0 - pSurgery) * 0.75, 2);
                 double pSurveillance = Math.Round(1.0 - pSurgery - pMedical, 2);
 
-                string recommendation = (maxSten >= 70.0 || (maxSten >= 50.0 && isSymp)) ? "Surgery" : (maxSten >= 50.0 ? "Medical" : "Surveillance");
-                double confidence = Math.Max(pSurgery, Math.Max(pMedical, pSurveillance));
+                string recommendation;
+                double confidence;
+
+                if (pSurgery >= pMedical && pSurgery >= pSurveillance)
+                {
+                    recommendation = "Surgery";
+                    confidence = pSurgery;
+                }
+                else if (pMedical >= pSurgery && pMedical >= pSurveillance)
+                {
+                    recommendation = "Medical";
+                    confidence = pMedical;
+                }
+                else
+                {
+                    recommendation = "Surveillance";
+                    confidence = pSurveillance;
+                }
 
                 var topFactors = new List<string>();
                 if (maxSten >= 70.0) topFactors.Add($"Severe stenosis ({maxSten:F0}%)");

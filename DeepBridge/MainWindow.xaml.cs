@@ -766,7 +766,7 @@ namespace DeepBridge
                 if (!usedAI)
                 {
                     aiInfoLine = "Modèle IA 3D : Absent / Désactivé (Segmentation analytique Frangi)\n" +
-                                 "Aide Décisionnelle : Modèle IA Multimodal Activé (ONNX 22 Features)\n";
+                                 "Aide Décisionnelle : Modèle IA Multimodal Activé (ONNX 20 Features)\n";
                 }
 
                 string prefilterLine = string.Empty;
@@ -794,7 +794,7 @@ namespace DeepBridge
                 BadgeDecision.Background = autoRisk.IsHighRisk 
                     ? new SolidColorBrush(Color.FromRgb(178, 34, 34)) 
                     : (maxStenosisCalc >= 70 ? new SolidColorBrush(Color.FromRgb(34, 139, 34)) : new SolidColorBrush(Color.FromRgb(255, 165, 0)));
-                TxtDecision.Text = autoRisk.IsHighRisk ? "Sur-risque (2.b)" : (maxStenosisCalc >= 70 ? "Chirurgie Favorable (2.a)" : "Traitement Médical");
+                TxtDecision.Text = autoRisk.IsHighRisk ? "Sur-risque " : (maxStenosisCalc >= 70 ? "Chirurgie Favorable " : "Traitement Médical");
                 PredictionConfidenceBar.Value = (float)autoRisk.SuccessRateWithoutComplicationPercent;
 
                 var factorsList = new List<string>();

@@ -9,8 +9,9 @@
 
 ### Synthese Executive et Objectifs
 1. **Ingestion et Reconstruction 3D :** Concevoir le point d'entree critique du systeme hospitalier : ingerer des volumes massifs de coupes tomodensitometriques (`.dcm` / archives `.cab`), garantir leur tri spatial anatomique rigoureux selon l'axe physique Z, et reconstruire le volume continu `float[,,]` calibre au millimetre.
-2. **Dataset et Feature Engineering :** Structurer les bases cliniques reelles, formaliser le vecteur de 22 variables biomecaniques et cliniques, concevoir le generateur de donnees d'entrainement (236 patients) et enrichir le format de restitution medicale (JSON et PDF).
-3. **Optimisation des Performances :** Optimiser l'ensemble de la chaine de calcul 3D pour reduire le temps global de traitement et d'edition de compte-rendu de plus de 25 minutes a moins de 10 minutes.
+2. **Dataset et Feature Engineering :** Structurer les bases cliniques reelles, formaliser le vecteur de variables biomecaniques et cliniques, concevoir le generateur de donnees d'entrainement (236 patients) et enrichir le format de restitution medicale (JSON et PDF).
+3. **Modele IA pour le Risque Chirurgical J30 :** Entrainer et integrer un modele supervise (ONNX) sur la cohorte BaseCarotide pour predire la probabilite de complications post-operatoires a 30 jours, estimer le taux de succes sans complication et detecter automatiquement les profils en sur-risque.
+4. **Optimisation des Performances :** Optimiser l'ensemble de la chaine de calcul 3D pour reduire le temps global de traitement et d'edition de compte-rendu de plus de 25 minutes a moins de 10 minutes.
 
 ---
 
@@ -108,7 +109,33 @@
 * **Augmentation Physique et Statistique :** Generation de 200 profils synthetiques realistes avec injection de bruit gaussien controle ($\sigma = 5\%$) et encodage supervise (`0=Surveillance`, `1=Medical`, `2=Surgery`).
 * **Livrable Produit :** `data/training_dataset.csv` de 236 patients x 24 colonnes, parfaitement equilibre pour l'entrainement des modeles de Machine Learning.
 
-### 4 — Systeme de Restitution, Generation Automatique du Rapport JSON et DTOs Cliniques (ReportGenerator.cs)
+### 4 — Modelisation Predictive Supervisee du Risque Chirurgical J30 (train_surgical_risk_model.py & SurgicalRiskPredictor.cs)
+* **Fichiers :** `scripts/train_surgical_risk_model.py`, `DeepBridge.AI/SurgicalRiskPredictor.cs`, `models/surgical_risk_predictor.onnx`, `models/surgical_risk_metadata.json`
+* **Role Medical Fondamental :**
+  * Evaluer la balance benefice/risque personnalisee pour chaque patient : arbitrer entre le gain de l'intervention et le danger potentiel d'un AVC per-operatoire ou d'une complication majeure post-operatoire.
+  * Empecher les indications chirurgicales erronees fondees sur le seul critere anatomique (ex: patient de 88-91 ans avec 89% de stenose chez qui l'operation presente un sur-risque excessif).
+* **Cohorte d'Entrainement Reelle (BaseCarotide) :**
+  * Apprentissage supervise sur les **658 patients reels** de la base hospitaliere *BaseCarotide*.
+  * Variable cible supervisee : `Compliq_30j` (survenue d'un AVC, AIT, infarctus du myocarde, deficit de nerf cranien ou deces a 30 jours).
+* **Biomarqueurs Cliniques en Entree :**
+  1. `Age` : Facteur de vulnerabilite physiologique majeur.
+  2. `SexEncoded` : Profil morphometrique arteriel homme/femme.
+  3. `Symptomatic` : Presence de signes neurologiques recents (AIT/AVC, plaque instable).
+  4. `Hypertension` : Terrain d'arteriopathie et charge cardiovasculaire globale.
+  5. `StenosisMax` : Pourcentage maximal de stenose NASCET issu du scanner.
+  6. `RiskScore` : Score composite de synthese clinique.
+* **Architecture Algorithmique & Calibrage Rigoureux :**
+  * Classifieur lineaire etalonne par validation croisee (`CalibratedClassifierCV(method='sigmoid', cv=3)`), produisant de veritables probabilites statistiques fiables.
+* **Exportation ONNX et Moteur d'Inference C# Haute Performance :**
+  * Exportation en **ONNX** (`models/surgical_risk_predictor.onnx`) et execution C# native via `Microsoft.ML.OnnxRuntime` dans `SurgicalRiskPredictor.cs` : inference instantanee (**< 2 ms**) sans dependance Python.
+* **Ce que le Modele Produit en Sortie :**
+  * **Taux de Succes sans Complication (`SuccessRateWithoutComplicationPercent`)** (ex: 83,9 % ou 88,0 %).
+  * **Risque Global de Complication J30 (`ComplicationRiskJ30Percent`)** (ex: 16,1 % ou 12,0 %).
+  * **Decomposition Pronostique Fine :** Risque Neurologique (AVC/nerf) et Risque Cardiaque (Infarctus/rythme).
+  * **Detection Automatique du Sur-risque (`IsHighRisk`) :** Alerte immediate si le risque depasse le seuil acceptable (seuil critique de 6% pour les symptomatiques, 3% pour les asymptomatiques).
+  * **Synthese Decisionnelle :** Orientation explicite vers un *« Traitement Medical Optimal et concertation collégiale en RCP »* en cas de sur-risque.
+
+### 5 — Systeme de Restitution, Generation Automatique du Rapport JSON et DTOs Cliniques (ReportGenerator.cs)
 * **Fichier :** `DeepBridge.Core/Services/ReportGenerator.cs`
 * **Declenchement Automatique Post-Filtrage :** Des l'application des filtres et du calcul de stenosis dans l'application WPF, un rapport complet et structure `Report_<PatientID>_<Timestamp>.json` est instantanement genere et enregistre dans `data/reports/`.
 * **Contenu Exhaustif du Rapport Genere :**
