@@ -213,6 +213,25 @@ DeepBridge intègre deux modèles prédictifs haute performance exécutés nativ
 
 ---
 
+---
+
+## 🏷️ Carotid Labeler (Outil de Labellisation Web)
+
+Outil de labellisation semi-automatique rapide pour les artères carotides cervicales et cérébrales sur angioscanner, produisant des masques NIfTI prêts pour nnU-Net.
+
+* **Principe de croissance par graine 3D :** Un seul clic dans la lumière artérielle opacifiée propage le masque sur des centaines de coupes tout en s'arrêtant automatiquement aux contours osseux.
+* **Gain de productivité :** Réduit le temps d'annotation d'une journée complète à moins de 15 minutes par patient.
+
+| Valeur Label | Nom | Structure Anatomique |
+|:---:|---|---|
+| **1** | R-CCA | Carotide commune droite |
+| **2** | L-CCA | Carotide commune gauche |
+| **3** | R-ICA | Carotide interne droite |
+| **4** | L-ICA | Carotide interne gauche |
+
+---
+
+
 ## 🛠️ Tech Stack
 
 | Écosystème C# / .NET 9.0 | Écosystème Python / IA |
@@ -314,23 +333,7 @@ python scripts/validate_nnunet_dataset.py ./nnUNet_raw/Dataset001_Carotids
 > - 📑 [Rapport de Projet DeepBridge (PDF)](file:///c:/Users/dell/source/repos/DeepBridge_Project/compte%20rendu/Rapport_Deep_Bridge.pdf)
 > - 🖥️ [Support de Soutenance DeepBridge (PPTX)](file:///c:/Users/dell/source/repos/DeepBridge_Project/compte%20rendu/DeepBridge_Soutenance.pptx)
 
----
 
-## 🏷️ Carotid Labeler (Outil de Labellisation Web)
-
-Outil de labellisation semi-automatique rapide pour les artères carotides cervicales et cérébrales sur angioscanner, produisant des masques NIfTI prêts pour nnU-Net.
-
-* **Principe de croissance par graine 3D :** Un seul clic dans la lumière artérielle opacifiée propage le masque sur des centaines de coupes tout en s'arrêtant automatiquement aux contours osseux.
-* **Gain de productivité :** Réduit le temps d'annotation d'une journée complète à moins de 15 minutes par patient.
-
-| Valeur Label | Nom | Structure Anatomique |
-|:---:|---|---|
-| **1** | R-CCA | Carotide commune droite |
-| **2** | L-CCA | Carotide commune gauche |
-| **3** | R-ICA | Carotide interne droite |
-| **4** | L-ICA | Carotide interne gauche |
-
----
 
 ## 📋 Synthèse des Livrables Techniques
 
